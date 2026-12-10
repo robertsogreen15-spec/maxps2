@@ -1,0 +1,54 @@
+[1/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Util.cpp.o
+[2/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/DiscImage.cpp.o
+[3/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Presets.cpp.o
+[4/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Storage.cpp.o
+[5/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/GameInfo.cpp.o
+[6/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Movies.cpp.o
+[7/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/AvatarPose.cpp.o
+[8/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/LibretroHost.cpp.o
+[9/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Mods.cpp.o
+[10/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/DataFolder.cpp.o
+[11/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Gamepad.cpp.o
+[12/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Milestones.cpp.o
+[13/47] Building CXX object CMakeFiles/maxps2tests.dir/tests/main.cpp.o
+[14/47] Building CXX object CMakeFiles/maxps2tests.dir/tests/test_app_logic.cpp.o
+[15/47] Building CXX object CMakeFiles/maxps2tests.dir/tests/test_extras.cpp.o
+[16/47] Building CXX object CMakeFiles/maxps2-avatar-preview.dir/tools/avatar-preview/main.cpp.o
+[17/47] Building CXX object CMakeFiles/maxps2-headless.dir/tools/headless/GlContextCgl.cpp.o
+[18/47] Building CXX object CMakeFiles/maxps2tests.dir/tests/test_core.cpp.o
+[19/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Gltf.cpp.o
+[20/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Library.cpp.o
+[21/47] Building CXX object CMakeFiles/maxps2-headless.dir/tools/headless/main.cpp.o
+[22/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/AppLog.mm.o
+[23/47] Building CXX object CMakeFiles/maxps2core.dir/core/src/Settings.cpp.o
+[24/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/main.mm.o
+[25/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/AppDelegate.mm.o
+/Users/runner/work/maxps2/maxps2/app/src/AppDelegate.mm:372:29: warning: capturing 'm' strongly in this block is likely to lead to a retain cycle [-Warc-retain-cycles]
+  372 |                                    for (const auto &e : m.library.Entries()) {
+      |                                                         ^
+/Users/runner/work/maxps2/maxps2/app/src/AppDelegate.mm:366:3: note: block will be retained by the captured object
+  366 |         [m addFiles:files
+      |          ^
+1 warning generated.
+[26/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/CoverArt.mm.o
+[27/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/GamepadManager.mm.o
+[28/47] Linking CXX static library libmaxps2core.a
+[29/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/AppModel.mm.o
+[30/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/GameWindowController.mm.o
+[31/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/MacAudio.mm.o
+[32/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/DashboardWindowController.mm.o
+[33/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/Sounds.mm.o
+[34/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/SetupWindowController.mm.o
+[35/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/UiKit.mm.o
+[36/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/SettingsWindowController.mm.o
+[37/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/Pictures.mm.o
+[38/47] Linking CXX executable maxps2tests
+[39/47] Linking CXX executable maxps2-avatar-preview
+[40/47] Linking CXX executable maxps2-headless
+[41/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/Tiles.mm.o
+[42/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/PlayerWindowController.mm.o
+[43/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/IntroWindow.mm.o
+[44/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/ModCenterPage.mm.o
+[45/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/EntertainmentPage.mm.o
+[46/47] Building OBJCXX object app/CMakeFiles/Maxps2.dir/src/AvatarView.mm.o
+[47/47] Linking CXX executable app/Maxps2.app/Contents/MacOS/Maxps2; Copying emulator cores into Maxps2.app
