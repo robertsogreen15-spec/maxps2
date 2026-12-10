@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 0.1.1: settings migration, Mod Center (PSP cheats, texture packs), Entertainment Center (movies, Internet Archive).
+// 0.1.1: settings migration, Mod Center (PSP cheats, texture packs), Entertainment Center (movie files).
 #include "test.h"
 
 #include "maxps2/Mods.h"
@@ -101,47 +101,3 @@ TEST(movie_folders) {
 	CHECK_EQ(m[0].bytes, uint64_t(2));
 }
 
-TEST(internet_archive_parsing) {
-	CHECK_EQ(UrlEncode("a b/c"), std::string("a%20b%2Fc"));
-	const std::string url = ArchiveSearchUrl("night \"of\"", 2);
-	CHECK(url.find("collection%3Afeature_films") != std::string::npos);
-	CHECK(url.find("page=2") != std::string::npos);
-	const std::string search = R"({"responseHeader":{},"response":{"numFound":2,"docs":[
-		{"identifier":"night_of_the_living_dead","title":"Night of the Living Dead","year":"1968","downloads":123456},
-		{"identifier":"his_girl_friday","title":["His Girl Friday"],"year":1940,"downloads":"99"},
-		{"title":"no id"}]}})";
-	auto films = ParseArchiveSearch(search);
-	CHECK_EQ(films.size(), size_t(2));
-	CHECK_EQ(films[0].year, std::string("1968"));
-	CHECK_EQ(films[1].title, std::string("His Girl Friday"));
-	CHECK_EQ(films[1].downloads, uint64_t(99));
-	CHECK_EQ(films[0].ThumbnailUrl(), std::string("https://archive.org/services/img/night_of_the_living_dead"));
-	CHECK(ParseArchiveSearch("garbage").empty());
-	const std::string meta = R"({"files":[
-		{"name":"film_512kb.mp4","format":"512Kb MPEG4","size":"100"},
-		{"name":"film.ogv","format":"Ogg Video","size":"500"},
-		{"name":"sub dir/Film HD.mp4","format":"h.264","size":"9000"},
-		{"name":"film.ia.mp4","format":"h.264 IA","size":"800"}]})";
-	CHECK_EQ(ParseArchiveStreamUrl(meta, "my film"),
-			 std::string("https://archive.org/download/my%20film/sub%20dir/Film%20HD.mp4"));
-	CHECK(ParseArchiveStreamUrl(R"({"files":[{"name":"a.ogv"}]})", "x").empty());
-}
-
-// CI fetches the live Internet Archive answers with curl and points these variables at them.
-TEST(internet_archive_live_files) {
-	const char *s = std::getenv("MAXPS2_IA_SEARCH");
-	const char *m = std::getenv("MAXPS2_IA_META");
-	const char *id = std::getenv("MAXPS2_IA_ID");
-	if (!s || !m || !id) {
-		return;
-	}
-	std::string text;
-	CHECK(ReadTextFile(s, &text));
-	auto films = ParseArchiveSearch(text);
-	CHECK(films.size() >= 10);
-	std::printf("  live search: %zu films, first \"%s\"\n", films.size(), films.empty() ? "" : films[0].title.c_str());
-	CHECK(ReadTextFile(m, &text));
-	const std::string url = ParseArchiveStreamUrl(text, id);
-	std::printf("  live stream url: %s\n", url.c_str());
-	CHECK(!url.empty());
-}
