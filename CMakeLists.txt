@@ -24,7 +24,7 @@ add_library(maxps2core STATIC
 	core/src/Library.cpp
 	core/src/Presets.cpp
 	core/src/Storage.cpp
-	core/src/Util.cpp
+	core/src/Util.cpp core/src/Settings.cpp core/src/Gamepad.cpp core/src/Milestones.cpp core/src/DataFolder.cpp
 )
 target_include_directories(maxps2core PUBLIC core/include third_party)
 target_compile_definitions(maxps2core PUBLIC GL_SILENCE_DEPRECATION=1)
@@ -40,7 +40,7 @@ endif()
 
 if(MAXPS2_BUILD_TESTS)
 	enable_testing()
-	add_executable(maxps2tests tests/main.cpp tests/test_core.cpp)
+	add_executable(maxps2tests tests/main.cpp tests/test_core.cpp tests/test_app_logic.cpp)
 	target_link_libraries(maxps2tests PRIVATE maxps2core)
 	add_test(NAME core COMMAND maxps2tests)
 endif()
