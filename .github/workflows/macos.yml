@@ -95,18 +95,19 @@ jobs:
           $H --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.elf --frames 120 --screenshot shots/ps2-bars.png --system /tmp/sys --saves /tmp/saves --state-test || true
           $H --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.iso --frames 240 --screenshot shots/ps2-disc.png --system /tmp/sys --saves /tmp/saves || true
           $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --screenshot shots/psp-umd.png --system /tmp/sys --saves /tmp/saves || true
-          $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --screenshot shots/psp-umd-balanced.png --system /tmp/sys --saves /tmp/saves --option ppsspp_internal_resolution=960x544 --option ppsspp_texture_anisotropic_filtering=4x --option ppsspp_fast_memory=enabled --option ppsspp_cpu_core=JIT || true
+          MAXPS2_GL_TRACE=1 $H --verbose --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --screenshot shots/psp-umd-balanced.png --system /tmp/sys --saves /tmp/saves --option ppsspp_internal_resolution=960x544 --option ppsspp_texture_anisotropic_filtering=4x --option ppsspp_fast_memory=enabled --option ppsspp_cpu_core=JIT || true
           for f in shots/*.png; do echo "== $f"; sips -Z 240 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
 
       - name: App smoke test (opens a game in the real app window)
         run: |
           APP=build/app/Maxps2.app/Contents/MacOS/Maxps2
-          MAXPS2_SMOKE_GAME=/tmp/pspautotests/demos/cube.iso MAXPS2_SMOKE_OUT=$PWD/smoke-psp MAXPS2_SMOKE_SECONDS=12 arch -x86_64 $APP &
+          MAXPS2_GL_TRACE=1 MAXPS2_SMOKE_GAME=/tmp/pspautotests/demos/cube.iso MAXPS2_SMOKE_OUT=$PWD/smoke-psp MAXPS2_SMOKE_SECONDS=12 arch -x86_64 $APP &
           PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
           cat smoke-psp/result.json || echo "no result"
           MAXPS2_SMOKE_GAME=$PWD/tests/ps2-colorbars/colorbars.iso MAXPS2_SMOKE_OUT=$PWD/smoke-ps2 MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
           PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
           cat smoke-ps2/result.json || echo "no result"
+          grep -h 'GL trace' ~/Library/Application\ Support/Maxps2/logs/*.log || true
           tail -40 ~/Library/Application\ Support/Maxps2/logs/maxps2.log || true
           for f in smoke-*/*.png; do echo "== $f"; sips -Z 320 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
 

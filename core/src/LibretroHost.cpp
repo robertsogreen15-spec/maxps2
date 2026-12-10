@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <fstream>
@@ -720,6 +721,33 @@ void LibretroHost::Video(const void *data, unsigned w, unsigned h, size_t pitch)
 	stats_.height = static_cast<int>(h);
 	if (!gl_) {
 		return;
+	}
+	static const bool trace = std::getenv("MAXPS2_GL_TRACE") != nullptr;
+	if (trace && (stats_.videoFramesDrawn <= 5 || stats_.videoFramesDrawn % 120 == 0)) {
+		GLint fb = -1, dfb = -1, rfb = -1, vp[4] = {};
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &dfb);
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
+		glGetIntegerv(GL_VIEWPORT, vp);
+		const GLenum err = glGetError();
+		unsigned char px[4] = {};
+		if (data == RETRO_HW_FRAME_BUFFER_VALID) {
+			GLint pack = 0;
+			glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo_);
+			glReadPixels(static_cast<GLint>(w / 2), static_cast<GLint>(h / 2), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(rfb));
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack));
+		}
+		char buf[256];
+		snprintf(buf, sizeof buf,
+				 "GL trace frame %llu: %s %ux%u, bound fb %d (draw %d read %d), ours %u, viewport %d,%d %dx%d, err 0x%x, "
+				 "center %u,%u,%u,%u",
+				 static_cast<unsigned long long>(stats_.videoFramesDrawn),
+				 data == RETRO_HW_FRAME_BUFFER_VALID ? "hw" : "sw", w, h, fb, dfb, rfb, fbo_, vp[0], vp[1], vp[2], vp[3],
+				 err, px[0], px[1], px[2], px[3]);
+		Log(RETRO_LOG_INFO, buf);
 	}
 	if (data == RETRO_HW_FRAME_BUFFER_VALID) {
 		lastWasSoftware_ = false;
