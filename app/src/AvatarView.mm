@@ -48,6 +48,7 @@ struct PosedBone {
 	BOOL _dragging;
 	NSPoint _dragFrom;
 	CGFloat _yaw;
+	NSString *_animation;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame {

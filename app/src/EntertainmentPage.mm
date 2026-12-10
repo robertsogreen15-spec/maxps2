@@ -11,6 +11,7 @@
 #import <AVKit/AVKit.h>
 
 #include "maxps2/Movies.h"
+#include "maxps2/Storage.h"
 #include "maxps2/Util.h"
 
 #include <algorithm>
