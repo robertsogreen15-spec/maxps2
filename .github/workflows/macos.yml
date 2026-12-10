@@ -49,13 +49,19 @@ jobs:
 
       - name: Restore emulator cores
         id: cores
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: cores-out
-          key: cores-v1-${{ hashFiles('ci/build-cores.sh', 'ci/build-runtime.sh', 'ci/sierra-flags.sh') }}
+          key: cores-v2-${{ hashFiles('ci/build-cores.sh', 'ci/build-runtime.sh', 'ci/sierra-flags.sh') }}
       - name: Build emulator cores (PPSSPP for PSP, Play! for PS2)
         if: steps.cores.outputs.cache-hit != 'true'
         run: MAXPS2_RUNTIME="$PWD/runtime" ci/build-cores.sh all "$PWD/cores-out"
+      - name: Keep the cores for later runs
+        if: steps.cores.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: cores-out
+          key: cores-v2-${{ hashFiles('ci/build-cores.sh', 'ci/build-runtime.sh', 'ci/sierra-flags.sh') }}
       - name: Cores load on macOS (x86_64)
         run: |
           cc -mmacosx-version-min=10.12 -arch x86_64 -o loadtest ci/loadtest.c

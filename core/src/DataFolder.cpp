@@ -3,6 +3,7 @@
 #include "maxps2/Storage.h"
 
 #include <cstdio>
+#include <initializer_list>
 #include <dirent.h>
 #include <sys/stat.h>
 

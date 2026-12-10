@@ -2,6 +2,7 @@
 #import "AppLog.h"
 
 #include <csignal>
+#include <initializer_list>
 #include <cstdio>
 #include <execinfo.h>
 #include <fcntl.h>

@@ -18,6 +18,23 @@ JOBS="$(sysctl -n hw.ncpu)"
 # Warn (and count) whenever a core calls a macOS API newer than Sierra without checking first.
 AVAIL="-Wunguarded-availability -Wunguarded-availability-new"
 
+# macOS 10.12 ships zlib 1.2.8. Both cores call zlib 1.2.9+ functions (uncompress2, adler32_z, crc32_z), which
+# would stop them loading on Sierra, so they get a private static zlib instead of the system one.
+ZLIB_VER=1.3.1
+ZLIB_PREFIX="$SRC/zlib-$ZLIB_VER-x86_64-10.12"
+build_zlib() {
+	[ -f "$ZLIB_PREFIX/lib/libz.a" ] && return 0
+	curl -fsSL "https://github.com/madler/zlib/releases/download/v$ZLIB_VER/zlib-$ZLIB_VER.tar.gz" -o "$SRC/zlib.tgz"
+	tar -xzf "$SRC/zlib.tgz" -C "$SRC"
+	cmake -G Ninja -S "$SRC/zlib-$ZLIB_VER" -B "$SRC/build-zlib" -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.12 -DCMAKE_INSTALL_PREFIX="$ZLIB_PREFIX" \
+		-DCMAKE_POSITION_INDEPENDENT_CODE=ON
+	cmake --build "$SRC/build-zlib" --target install
+	rm -f "$ZLIB_PREFIX"/lib/libz*.dylib # Only the static library, so nothing links the dylib by accident
+}
+build_zlib
+ZLIB_ARGS=(-DZLIB_INCLUDE_DIR="$ZLIB_PREFIX/include" -DZLIB_LIBRARY="$ZLIB_PREFIX/lib/libz.a" -DZLIB_ROOT="$ZLIB_PREFIX")
+
 PPSSPP_REF="${PPSSPP_REF:-c4d46b8}"
 PLAY_REF="${PLAY_REF:-c15873b}"
 
@@ -37,7 +54,7 @@ build_ppsspp() {
 	cmake -G Ninja -S "$SRC/ppsspp" -B "$SRC/build-ppsspp" \
 		-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.12 \
 		-DLIBRETRO=ON -DHEADLESS=OFF -DUNITTEST=OFF -DUSE_DISCORD=OFF -DUSE_MINIUPNPC=OFF \
-		-DUSE_SYSTEM_LIBPNG=OFF -DUSE_SYSTEM_FFMPEG=OFF \
+		-DUSE_SYSTEM_LIBPNG=OFF -DUSE_SYSTEM_FFMPEG=OFF "${ZLIB_ARGS[@]}" \
 		-DCMAKE_CXX_FLAGS="$MAXPS2_CXXFLAGS $AVAIL" -DCMAKE_C_FLAGS="-mmacosx-version-min=10.12 $AVAIL" \
 		-DCMAKE_SHARED_LINKER_FLAGS="$MAXPS2_LDFLAGS" -DCMAKE_MODULE_LINKER_FLAGS="$MAXPS2_LDFLAGS"
 	cmake --build "$SRC/build-ppsspp" --target ppsspp_libretro -j"$JOBS" 2>&1 | tee "$OUT/ppsspp-build.log" | grep -E "error|FAILED" | head -50 || true
@@ -56,7 +73,7 @@ build_play() {
 	sed -i '' 's/set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15"/set(CMAKE_OSX_DEPLOYMENT_TARGET "10.12"/' "$SRC/play/CMakeLists.txt"
 	cmake -G Ninja -S "$SRC/play" -B "$SRC/build-play" \
 		-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.12 \
-		-DBUILD_LIBRETRO_CORE=ON -DBUILD_PLAY=OFF -DBUILD_TESTS=OFF -DBUILD_PSFPLAYER=OFF \
+		-DBUILD_LIBRETRO_CORE=ON -DBUILD_PLAY=OFF -DBUILD_TESTS=OFF -DBUILD_PSFPLAYER=OFF "${ZLIB_ARGS[@]}" \
 		-DCMAKE_CXX_FLAGS="$MAXPS2_CXXFLAGS $AVAIL" -DCMAKE_C_FLAGS="-mmacosx-version-min=10.12 $AVAIL" \
 		-DCMAKE_SHARED_LINKER_FLAGS="$MAXPS2_LDFLAGS" -DCMAKE_MODULE_LINKER_FLAGS="$MAXPS2_LDFLAGS"
 	cmake --build "$SRC/build-play" --target play_libretro -j"$JOBS" 2>&1 | tee "$OUT/play-build.log" | grep -E "error|FAILED" | head -50 || true
@@ -80,6 +97,11 @@ for f in "$OUT"/*.dylib; do
 	otool -l "$f" | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "minos|version" | head -2
 	echo "linked libraries:"; otool -L "$f" | tail -n +2
 	echo "newer-than-Sierra API warnings: $(grep -c 'only available on macOS' "$OUT"/*-build.log 2>/dev/null | tr '\n' ' ')"
+done
+for f in "$OUT"/*.dylib; do
+	if otool -L "$f" | grep -qE "libz\.[0-9.]*dylib"; then
+		echo "ERROR: $(basename "$f") still links the system zlib"; exit 1
+	fi
 done
 echo "== Calls to macOS APIs newer than 10.12 (each must be checked before Sierra can run it):"
 grep -h -A3 'only available on macOS' "$OUT"/*-build.log 2>/dev/null | head -60 || true
