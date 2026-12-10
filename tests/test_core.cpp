@@ -391,7 +391,7 @@ TEST(library_damaged_file) {
 TEST(presets_map_to_core_options) {
 	auto psp = CoreOptionsFor(GameSystem::PSP, "balanced");
 	CHECK_EQ(psp["ppsspp_internal_resolution"], std::string("960x544"));
-	CHECK_EQ(psp["ppsspp_backend"], std::string("opengl"));
+	CHECK_EQ(psp["ppsspp_backend"], std::string("auto"));
 	auto ps2 = CoreOptionsFor(GameSystem::PS2, "max_performance", {{"play_res_multi", "4x"}});
 	CHECK_EQ(ps2["play_res_multi"], std::string("4x"));
 	CHECK_EQ(AllPresets().size(), size_t{5});

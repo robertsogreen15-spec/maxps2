@@ -96,11 +96,12 @@ jobs:
           $H --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.iso --frames 240 --screenshot shots/ps2-disc.png --system /tmp/sys --saves /tmp/saves || true
           $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --screenshot shots/psp-umd.png --system /tmp/sys --saves /tmp/saves || true
           MAXPS2_GL_TRACE=1 $H --verbose --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --screenshot shots/psp-umd-balanced.png --system /tmp/sys --saves /tmp/saves --option ppsspp_internal_resolution=960x544 --option ppsspp_texture_anisotropic_filtering=4x --option ppsspp_fast_memory=enabled --option ppsspp_cpu_core=JIT || true
-          BAL="--option ppsspp_internal_resolution=960x544 --option ppsspp_texture_anisotropic_filtering=4x --option ppsspp_fast_memory=enabled --option ppsspp_cpu_core=JIT"
-          echo "== diagnostic: balanced, first frame 3 s after load (like the app)"
-          $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --start-delay-ms 3000 --display 960x544 --screenshot shots/psp-delay.png --system /tmp/sys --saves /tmp/saves $BAL || true
-          echo "== diagnostic: balanced, no delay, 960x544 display"
-          $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --display 960x544 --screenshot shots/psp-nodelay.png --system /tmp/sys --saves /tmp/saves $BAL || true
+          echo "== PSP with the app's balanced preset, first frame 3 s after load"
+          MAXPS2_GL_TRACE=1 $H --preset balanced --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --start-delay-ms 3000 --display 960x544 --screenshot shots/psp-preset-balanced.png --system /tmp/sys --saves /tmp/saves || true
+          echo "== PSP with the app's quality preset"
+          $H --preset quality --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --display 960x544 --screenshot shots/psp-preset-quality.png --system /tmp/sys --saves /tmp/saves || true
+          echo "== PS2 with the app's performance preset"
+          $H --preset performance --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.iso --frames 120 --screenshot shots/ps2-preset-performance.png --system /tmp/sys --saves /tmp/saves || true
           for f in shots/*.png; do echo "== $f"; sips -Z 240 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
 
       - name: App smoke test (opens a game in the real app window)

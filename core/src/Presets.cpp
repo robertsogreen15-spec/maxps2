@@ -67,8 +67,10 @@ std::map<std::string, std::string> CoreOptionsFor(GameSystem system, const std::
 												  const std::map<std::string, std::string> &userOverrides) {
 	std::map<std::string, std::string> o;
 	if (system == GameSystem::PSP) {
-		// PPSSPP's libretro option keys. OpenGL is the only API the Sierra player offers.
-		o["ppsspp_backend"] = "opengl";
+		// PPSSPP's libretro option keys. "auto" follows the player's preferred context, OpenGL core profile.
+		// Never "opengl": that is PPSSPP's compatibility-profile path, which macOS doesn't offer next to
+		// the 4.1 core profile, and it leaves the picture black.
+		o["ppsspp_backend"] = "auto";
 		o["ppsspp_cpu_core"] = "JIT";
 		o["ppsspp_fast_memory"] = "enabled";
 		o["ppsspp_texture_filtering"] = "Auto";

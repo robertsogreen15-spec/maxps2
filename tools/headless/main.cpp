@@ -7,6 +7,7 @@
 #include "HeadlessGl.h"
 
 #include "maxps2/LibretroHost.h"
+#include "maxps2/Presets.h"
 #include "maxps2/Storage.h"
 #include "maxps2/Util.h"
 
@@ -62,6 +63,7 @@ int main(int argc, char **argv) {
 	std::string core, game, shot, systemDir = "/tmp/maxps2-system", saveDir = "/tmp/maxps2-saves";
 	int frames = 300;
 	int startDelayMs = 0;
+	std::string preset;
 	int dispW = 1280, dispH = 720;
 	bool stateTest = false, verbose = false;
 	std::map<std::string, std::string> options;
@@ -92,6 +94,8 @@ int main(int argc, char **argv) {
 				dispW = std::stoi(v.substr(0, x));
 				dispH = std::stoi(v.substr(x + 1));
 			}
+		} else if (a == "--preset") {
+			preset = next(); // The app's own option set for this preset (game system from the core's name)
 		} else if (a == "--start-delay-ms") {
 			startDelayMs = std::stoi(next()); // Wait before the first frame, like the app (audio start-up etc.)
 		} else if (a == "--state-test") {
@@ -137,6 +141,11 @@ int main(int argc, char **argv) {
 	if (!host.LoadCore(core, systemDir, saveDir, &err)) {
 		std::printf("{\"ok\":false,\"stage\":\"core\",\"error\":\"%s\"}\n", JsonEscape(err).c_str());
 		return 1;
+	}
+	if (!preset.empty()) {
+		const GameSystem sys = core.find("ppsspp") != std::string::npos ? GameSystem::PSP : GameSystem::PS2;
+		auto merged = CoreOptionsFor(sys, preset, options);
+		options.swap(merged);
 	}
 	host.SetOptionValues(options);
 	if (!host.LoadGame(game, gl.get(), &audio, &err)) {
