@@ -29,7 +29,7 @@ std::string KeyName(int macKeyCode); // "Return", "Z", "Left Arrow"
 const char *ButtonName(PadButton b, bool psp); // "Cross", "Circle", "L", "L1"...
 
 struct Settings {
-	int version = 1;
+	int version = 2;
 	// First-time setup
 	bool setupDone = false;
 	std::string profileName;      // Shown on the dashboard
@@ -37,7 +37,19 @@ struct Settings {
 	// Look and sound
 	std::string theme = "midnight";
 	std::string dashboard = "tiles"; // "tiles" or "classic"
-	bool startupSound = true;
+	bool startupSound = false;     // Start-up chime (off unless turned on)
+	std::string startupSoundFile; // The user's own start-up sound, instead of the chime
+	bool menuSounds = false;      // Clicks when choosing things
+	double soundVolume = 0.35;    // Chime and menu sounds
+	// Pictures
+	std::string backgroundPicture; // PNG, JPEG or GIF (animated) behind the dashboard
+	double backgroundDim = 0.35;   // 0 = picture as is, 1 = hidden
+	std::string appIconPicture;    // Dock icon while Maxps2 runs; empty = the built-in icon
+	// Any tile or sidebar item can show the user's own picture or GIF: slot key -> file in pictures/
+	std::map<std::string, std::string> customPictures;
+	// Entertainment Center
+	std::vector<std::string> movieFolders;
+	std::map<std::string, double> moviePositions; // file or URL -> seconds watched
 	bool homeMusic = false;
 	std::string homeMusicFile;    // The user's own audio file
 	double homeMusicVolume = 0.4;

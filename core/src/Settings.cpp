@@ -4,6 +4,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+
 namespace maxps2 {
 
 using nlohmann::json;
@@ -117,7 +119,23 @@ bool LoadSettings(const std::string &path, Settings *s, std::string *error) {
 	Get(j, "profilePicture", &s->profilePicture);
 	Get(j, "theme", &s->theme);
 	Get(j, "dashboard", &s->dashboard);
+	int version = 1;
+	Get(j, "version", &version);
 	Get(j, "startupSound", &s->startupSound);
+	Get(j, "startupSoundFile", &s->startupSoundFile);
+	Get(j, "menuSounds", &s->menuSounds);
+	Get(j, "soundVolume", &s->soundVolume);
+	if (version < 2) {
+		// 0.1.0 played the chime and menu sounds by default; people found them too much. Start quiet.
+		s->startupSound = false;
+		s->menuSounds = false;
+	}
+	Get(j, "backgroundPicture", &s->backgroundPicture);
+	Get(j, "backgroundDim", &s->backgroundDim);
+	Get(j, "appIconPicture", &s->appIconPicture);
+	Get(j, "customPictures", &s->customPictures);
+	Get(j, "movieFolders", &s->movieFolders);
+	Get(j, "moviePositions", &s->moviePositions);
 	Get(j, "homeMusic", &s->homeMusic);
 	Get(j, "homeMusicFile", &s->homeMusicFile);
 	Get(j, "homeMusicVolume", &s->homeMusicVolume);
@@ -159,6 +177,8 @@ bool LoadSettings(const std::string &path, Settings *s, std::string *error) {
 	if (s->volume < 0 || s->volume > 1) {
 		s->volume = 1.0;
 	}
+	s->soundVolume = std::min(1.0, std::max(0.0, s->soundVolume));
+	s->backgroundDim = std::min(1.0, std::max(0.0, s->backgroundDim));
 	return true;
 }
 
@@ -171,6 +191,15 @@ bool SaveSettings(const std::string &path, const Settings &s, std::string *error
 	j["theme"] = s.theme;
 	j["dashboard"] = s.dashboard;
 	j["startupSound"] = s.startupSound;
+	j["startupSoundFile"] = s.startupSoundFile;
+	j["menuSounds"] = s.menuSounds;
+	j["soundVolume"] = s.soundVolume;
+	j["backgroundPicture"] = s.backgroundPicture;
+	j["backgroundDim"] = s.backgroundDim;
+	j["appIconPicture"] = s.appIconPicture;
+	j["customPictures"] = s.customPictures;
+	j["movieFolders"] = s.movieFolders;
+	j["moviePositions"] = s.moviePositions;
 	j["homeMusic"] = s.homeMusic;
 	j["homeMusicFile"] = s.homeMusicFile;
 	j["homeMusicVolume"] = s.homeMusicVolume;

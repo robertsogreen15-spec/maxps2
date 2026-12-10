@@ -12,7 +12,7 @@ namespace maxps2 {
 bool DataFolder::Create() const {
 	bool ok = true;
 	for (const auto &d : {root_, CoreSystemDir(), SavedDataDir(), StatesDir(), CoversDir(), ScreenshotsDir(),
-						  LogsDir(), BackupsDir()}) {
+						  LogsDir(), BackupsDir(), PicturesDir(), MovieCacheDir()}) {
 		ok &= MakeDirs(d);
 	}
 	return ok;

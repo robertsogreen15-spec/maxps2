@@ -25,6 +25,8 @@ public:
 	std::string ScreenshotsDir() const { return root_ + "/screenshots"; }
 	std::string LogsDir() const { return root_ + "/logs"; }
 	std::string BackupsDir() const { return root_ + "/backups"; }
+	std::string PicturesDir() const { return root_ + "/pictures"; } // The user's own pictures and GIFs
+	std::string MovieCacheDir() const { return root_ + "/movie-cache"; } // Thumbnails
 
 	static constexpr int kStateSlots = 5;
 	std::string StateFile(const std::string &gameId, int slot) const;       // slot 0..4
