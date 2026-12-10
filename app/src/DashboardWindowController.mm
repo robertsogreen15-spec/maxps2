@@ -8,6 +8,7 @@
 #import "Sounds.h"
 #import "UiKit.h"
 
+#include "maxps2/Storage.h"
 #include "maxps2/Milestones.h"
 #include "maxps2/Util.h"
 

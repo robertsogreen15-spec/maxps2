@@ -161,8 +161,6 @@ private:
 	std::vector<std::string> messages_;
 	std::vector<uint8_t> gameData_;
 	LogFn log_;
-	void *contextReset_ = nullptr;
-	void *contextDestroy_ = nullptr;
 };
 
 } // namespace maxps2
