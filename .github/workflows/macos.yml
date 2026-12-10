@@ -7,12 +7,13 @@ on:
 
 jobs:
   core:
-    # Intel runner: the person's iMac is Intel, and tests run natively here.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        # GitHub's Intel macOS runners never start for this repo, so build x86_64 on Apple Silicon and run
+        # the tests through Rosetta. The binaries are the same Intel code the iMac runs.
+        os: [macos-15]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

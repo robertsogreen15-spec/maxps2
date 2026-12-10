@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel]
+        os: [macos-15] # x86_64 cross build; see macos.yml
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
         if: always()
         run: |
           cc -mmacosx-version-min=10.12 -arch x86_64 -o loadtest ci/loadtest.c
-          for c in cores-out/*.dylib; do ./loadtest "$c"; done
+          for c in cores-out/*.dylib; do arch -x86_64 ./loadtest "$c"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
