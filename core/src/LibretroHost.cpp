@@ -100,7 +100,15 @@ struct LibretroHost::Api {
 namespace {
 GlContext *g_gl = nullptr;
 retro_proc_address_t GetProcFromContext(const char *sym) {
-	return g_gl ? reinterpret_cast<retro_proc_address_t>(g_gl->GetProcAddress(sym)) : nullptr;
+	void *p = g_gl ? g_gl->GetProcAddress(sym) : nullptr;
+	static const bool trace = std::getenv("MAXPS2_GL_TRACE") != nullptr;
+	if (trace && g_host) {
+		Dl_info info{};
+		const char *image = (p && dladdr(p, &info) && info.dli_fname) ? info.dli_fname : "-";
+		std::string s = std::string("GL proc ") + sym + (p ? " found in " : " missing ") + image;
+		g_host->Environment(0xFFFF0000u, &s);
+	}
+	return reinterpret_cast<retro_proc_address_t>(p);
 }
 } // namespace
 

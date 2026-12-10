@@ -107,7 +107,7 @@ jobs:
           MAXPS2_SMOKE_GAME=$PWD/tests/ps2-colorbars/colorbars.iso MAXPS2_SMOKE_OUT=$PWD/smoke-ps2 MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
           PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
           cat smoke-ps2/result.json || echo "no result"
-          grep -h 'GL trace' ~/Library/Application\ Support/Maxps2/logs/*.log || true
+          grep -hE 'GL trace|GL proc' ~/Library/Application\ Support/Maxps2/logs/*.log || true
           tail -40 ~/Library/Application\ Support/Maxps2/logs/maxps2.log || true
           for f in smoke-*/*.png; do echo "== $f"; sips -Z 320 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
 

@@ -38,7 +38,11 @@ public:
 		[context makeCurrentContext];
 		return true;
 	}
-	void *GetProcAddress(const char *name) override { return dlsym(RTLD_DEFAULT, name); }
+	// Look only in OpenGL.framework: RTLD_DEFAULT can find a same-named symbol in another loaded image.
+	void *GetProcAddress(const char *name) override {
+		static void *gl = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
+		return gl ? dlsym(gl, name) : nullptr;
+	}
 	void DisplaySize(int *w, int *h) override {
 		*w = pixelW;
 		*h = pixelH;
