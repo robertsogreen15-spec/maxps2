@@ -411,7 +411,7 @@ PlayerWindowController *g_current;
 			// Pace to the game's own speed. With vsync on, the swap already waits for the display; the timer
 			// is still kept as a limit for when macOS doesn't wait (hidden or minimised window).
 			const double period = 1.0 / (fps * (ff ? s->fastForwardSpeed : 1.0));
-			next += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(vsyncOn ? period * 0.9 : period));
+			next += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(period));
 			const auto now = Clock::now();
 			if (next > now) {
 				std::this_thread::sleep_until(next);

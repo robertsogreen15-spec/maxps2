@@ -739,6 +739,8 @@ void LibretroHost::PresentSoftware(const void *data, unsigned w, unsigned h, siz
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	const int bpp = pixelFormat_ == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
+	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, static_cast<GLint>(pitch / bpp));
 	if (pixelFormat_ == RETRO_PIXEL_FORMAT_XRGB8888) {
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0, GL_BGRA,
@@ -811,10 +813,27 @@ bool LibretroHost::Screenshot(std::vector<uint8_t> *rgba, int *w, int *h) {
 	*w = static_cast<int>(lastW_);
 	*h = static_cast<int>(lastH_);
 	rgba->assign(static_cast<size_t>(*w) * *h * 4, 0);
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, lastWasSoftware_ ? swFbo_ : fbo_);
+	// Cores may leave a pixel-pack buffer or pack settings behind (PPSSPP reads back through PBOs); without
+	// resetting them glReadPixels writes into the core's buffer and the screenshot comes out black.
+	GLint packBuffer = 0, rowLength = 0, skipRows = 0, skipPixels = 0, alignment = 4;
+	glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packBuffer);
+	glGetIntegerv(GL_PACK_ROW_LENGTH, &rowLength);
+	glGetIntegerv(GL_PACK_SKIP_ROWS, &skipRows);
+	glGetIntegerv(GL_PACK_SKIP_PIXELS, &skipPixels);
+	glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+	glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+	glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+	glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, lastWasSoftware_ ? swFbo_ : fbo_);
 	glReadPixels(0, 0, *w, *h, GL_RGBA, GL_UNSIGNED_BYTE, rgba->data());
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(packBuffer));
+	glPixelStorei(GL_PACK_ROW_LENGTH, rowLength);
+	glPixelStorei(GL_PACK_SKIP_ROWS, skipRows);
+	glPixelStorei(GL_PACK_SKIP_PIXELS, skipPixels);
+	glPixelStorei(GL_PACK_ALIGNMENT, alignment);
 	// Cores leave alpha undefined (often 0); a screenshot is always opaque.
 	for (size_t i = 3; i < rgba->size(); i += 4) {
 		(*rgba)[i] = 255;
