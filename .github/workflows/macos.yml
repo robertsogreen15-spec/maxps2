@@ -12,6 +12,21 @@ permissions:
   contents: write
 
 jobs:
+  # Quick check that Maxps2 itself compiles for 10.12 (minutes), while the full build below makes the cores.
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Maxps2 (no emulator cores)
+        run: |
+          brew install ninja || true
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -k 0 2>&1 | tee build.log | grep -E "error:|warning:" | grep -v "is deprecated" | head -150
+          test -x build/app/Maxps2.app/Contents/MacOS/Maxps2
+      - name: Unit tests
+        run: arch -x86_64 ./build/maxps2tests
+
   build:
     runs-on: macos-15
     timeout-minutes: 150
