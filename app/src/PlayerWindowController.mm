@@ -458,8 +458,9 @@ PlayerWindowController *g_current;
 	__weak PlayerWindowController *weakSelf = self;
 	s->thread = std::thread([s, corePath, gamePath, systemDir, saveDir, weakSelf]() {
 		pthread_setname_np("Maxps2 emulation");
+		static const bool traceAll = getenv("MAXPS2_GL_TRACE") != nullptr;
 		s->host.SetLogger([](int level, const std::string &msg) {
-			if (level >= 1) {
+			if (level >= 1 || traceAll) {
 				AppLog(@"[core] %@", NS(msg));
 			}
 		});
