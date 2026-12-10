@@ -8,7 +8,11 @@ on:
 jobs:
   core:
     # Intel runner: the person's iMac is Intel, and tests run natively here.
-    runs-on: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +22,12 @@ jobs:
           xcodebuild -version
           clang --version
       - name: Configure
-        run: cmake -S . -B build -DMAXPS2_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DMAXPS2_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
       - name: Build
         run: cmake --build build -j4
       - name: Unit tests
-        run: ./build/maxps2tests
+        run: |
+          file build/maxps2tests
+          arch -x86_64 ./build/maxps2tests
       - name: Check deployment target is 10.12
         run: otool -l build/maxps2tests | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | head -8
