@@ -93,15 +93,17 @@ jobs:
           $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cubevfpu.prx --frames 300 --screenshot shots/psp-cube.png --system /tmp/sys --saves /tmp/saves --state-test || true
           $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/HelloWorldPSP.pbp --frames 240 --screenshot shots/psp-hello.png --system /tmp/sys --saves /tmp/saves || true
           $H --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.elf --frames 120 --screenshot shots/ps2-bars.png --system /tmp/sys --saves /tmp/saves --state-test || true
+          $H --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.iso --frames 240 --screenshot shots/ps2-disc.png --system /tmp/sys --saves /tmp/saves || true
+          $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cube.iso --frames 240 --screenshot shots/psp-umd.png --system /tmp/sys --saves /tmp/saves || true
           for f in shots/*.png; do echo "== $f"; sips -Z 240 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
 
       - name: App smoke test (opens a game in the real app window)
         run: |
           APP=build/app/Maxps2.app/Contents/MacOS/Maxps2
-          MAXPS2_SMOKE_GAME=/tmp/pspautotests/demos/cubevfpu.prx MAXPS2_SMOKE_OUT=$PWD/smoke-psp MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
+          MAXPS2_SMOKE_GAME=/tmp/pspautotests/demos/cube.iso MAXPS2_SMOKE_OUT=$PWD/smoke-psp MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
           PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
           cat smoke-psp/result.json || echo "no result"
-          MAXPS2_SMOKE_GAME=$PWD/tests/ps2-colorbars/colorbars.elf MAXPS2_SMOKE_OUT=$PWD/smoke-ps2 MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
+          MAXPS2_SMOKE_GAME=$PWD/tests/ps2-colorbars/colorbars.iso MAXPS2_SMOKE_OUT=$PWD/smoke-ps2 MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
           PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
           cat smoke-ps2/result.json || echo "no result"
           tail -40 ~/Library/Application\ Support/Maxps2/logs/maxps2.log || true
@@ -109,7 +111,7 @@ jobs:
 
       - name: Package .dmg (HFS+, readable on Sierra)
         run: |
-          VER=$(grep -m1 -oE 'VERSION [0-9.]+' CMakeLists.txt | cut -d' ' -f2)
+          VER=$(grep -m1 -oE 'project\(Maxps2 VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')
           mkdir -p dmg && cp -R build/app/Maxps2.app dmg/ && ln -s /Applications dmg/Applications
           cp LICENSE dmg/LICENSE.txt
           codesign --force --deep -s - dmg/Maxps2.app

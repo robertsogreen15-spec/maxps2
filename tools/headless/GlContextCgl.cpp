@@ -20,7 +20,14 @@ public:
 		CGLPixelFormatObj pf = nullptr;
 		GLint n = 0;
 		if (CGLChoosePixelFormat(attrs, &pf, &n) != kCGLNoError || !pf) {
-			return false;
+			// No GPU (virtual machines, CI): Apple's software renderer also offers 4.1 core.
+			const CGLPixelFormatAttribute sw[] = {kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core,
+												  kCGLPFAColorSize, (CGLPixelFormatAttribute)24, kCGLPFAAlphaSize,
+												  (CGLPixelFormatAttribute)8, kCGLPFADepthSize, (CGLPixelFormatAttribute)24,
+												  kCGLPFAStencilSize, (CGLPixelFormatAttribute)8, (CGLPixelFormatAttribute)0};
+			if (CGLChoosePixelFormat(sw, &pf, &n) != kCGLNoError || !pf) {
+				return false;
+			}
 		}
 		CGLCreateContext(pf, nullptr, &ctx_);
 		CGLDestroyPixelFormat(pf);
