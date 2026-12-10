@@ -97,6 +97,10 @@ public:
 
 	// Reads back the last picture as top-down RGBA (for screenshots and the smoke test).
 	bool Screenshot(std::vector<uint8_t> *rgba, int *w, int *h);
+	// Reads the next picture back the moment the core hands it over (call from the emulation thread).
+	// More reliable than Screenshot() between frames: some cores reuse their framebuffer as soon as a frame ends.
+	using CaptureFn = std::function<void(const std::vector<uint8_t> &rgba, int w, int h)>;
+	void CaptureNextFrame(CaptureFn fn) { captures_.push_back(std::move(fn)); }
 
 	const std::string &CoreName() const { return coreName_; }
 	const std::string &CoreVersion() const { return coreVersion_; }
@@ -159,6 +163,7 @@ private:
 	PadState pads_[2];
 	FrameStats stats_;
 	std::vector<std::string> messages_;
+	std::vector<CaptureFn> captures_;
 	std::vector<uint8_t> gameData_;
 	LogFn log_;
 };

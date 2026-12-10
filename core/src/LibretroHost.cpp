@@ -728,6 +728,19 @@ void LibretroHost::Video(const void *data, unsigned w, unsigned h, size_t pitch)
 		lastWasSoftware_ = true;
 		PresentSoftware(data, w, h, pitch);
 	}
+	if (!captures_.empty()) {
+		std::vector<CaptureFn> todo;
+		todo.swap(captures_);
+		std::vector<uint8_t> rgba;
+		int cw = 0, ch = 0;
+		if (Screenshot(&rgba, &cw, &ch)) {
+			for (auto &fn : todo) {
+				fn(rgba, cw, ch);
+			}
+		} else {
+			captures_.swap(todo);
+		}
+	}
 }
 
 void LibretroHost::PresentSoftware(const void *data, unsigned w, unsigned h, size_t pitch) {

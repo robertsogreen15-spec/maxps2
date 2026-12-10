@@ -578,6 +578,18 @@ static void WritePng(const std::vector<uint8_t> &rgba, int w, int h, NSString *p
 	[png writeToFile:path atomically:YES];
 }
 
+// Gets the game's picture: straight away when paused, otherwise as the next frame is drawn.
+static void CapturePicture(Session *s, std::function<void(bool, const std::vector<uint8_t> &, int, int)> done) {
+	if (s->paused) {
+		std::vector<uint8_t> rgba;
+		int w = 0, h = 0;
+		const bool ok = s->host.Screenshot(&rgba, &w, &h);
+		done(ok, rgba, w, h);
+		return;
+	}
+	s->host.CaptureNextFrame([done](const std::vector<uint8_t> &rgba, int w, int h) { done(true, rgba, w, h); });
+}
+
 - (void)saveStateSlot:(int)slot {
 	if (!_s || !_s->loaded) {
 		return;
@@ -591,10 +603,12 @@ static void WritePng(const std::vector<uint8_t> &rgba, int w, int h, NSString *p
 	s->Post([s, file, picture, slot, weakSelf]() {
 		std::string err;
 		const bool ok = s->host.SaveStateFile(file, &err);
-		std::vector<uint8_t> rgba;
-		int w = 0, h = 0;
-		if (ok && s->host.Screenshot(&rgba, &w, &h)) {
-			WritePng(rgba, w, h, picture);
+		if (ok) {
+			CapturePicture(s, [picture](bool got, const std::vector<uint8_t> &rgba, int w, int h) {
+				if (got) {
+					WritePng(rgba, w, h, picture);
+				}
+			});
 		}
 		NSString *msg = ok ? [NSString stringWithFormat:@"Saved to slot %d.", slot + 1]
 						   : [NSString stringWithFormat:@"Couldn't save: %@", NS(err)];
@@ -657,14 +671,13 @@ static void WritePng(const std::vector<uint8_t> &rgba, int w, int h, NSString *p
 	Session *s = _s.get();
 	__weak PlayerWindowController *weakSelf = self;
 	s->Post([s, path, weakSelf]() {
-		std::vector<uint8_t> rgba;
-		int w = 0, h = 0;
-		const bool ok = s->host.Screenshot(&rgba, &w, &h);
-		if (ok) {
-			WritePng(rgba, w, h, path);
-		}
-		dispatch_async(dispatch_get_main_queue(), ^{
-			[weakSelf setStatus:ok ? @"Screenshot saved (Help > Show Screenshots)." : @"No picture to save yet."];
+		CapturePicture(s, [path, weakSelf](bool ok, const std::vector<uint8_t> &rgba, int w, int h) {
+			if (ok) {
+				WritePng(rgba, w, h, path);
+			}
+			dispatch_async(dispatch_get_main_queue(), ^{
+				[weakSelf setStatus:ok ? @"Screenshot saved (Help > Show Screenshots)." : @"No picture to save yet."];
+			});
 		});
 	});
 }
@@ -676,14 +689,13 @@ static void WritePng(const std::vector<uint8_t> &rgba, int w, int h, NSString *p
 	}
 	Session *s = _s.get();
 	s->Post([s, path, done]() {
-		std::vector<uint8_t> rgba;
-		int w = 0, h = 0;
-		const bool ok = s->host.Screenshot(&rgba, &w, &h);
-		if (ok) {
-			WritePng(rgba, w, h, path);
-		}
-		dispatch_async(dispatch_get_main_queue(), ^{
-			done(ok);
+		CapturePicture(s, [path, done](bool ok, const std::vector<uint8_t> &rgba, int w, int h) {
+			if (ok) {
+				WritePng(rgba, w, h, path);
+			}
+			dispatch_async(dispatch_get_main_queue(), ^{
+				done(ok);
+			});
 		});
 	});
 }
