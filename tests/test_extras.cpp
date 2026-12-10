@@ -101,3 +101,65 @@ TEST(movie_folders) {
 	CHECK_EQ(m[0].bytes, uint64_t(2));
 }
 
+
+#include "maxps2/AvatarPose.h"
+#include "maxps2/Gltf.h"
+
+#include <cmath>
+
+TEST(avatar_glb_loads) {
+	// The avatar shipped with the app (the user's 360sona export).
+	const std::string path = std::string(MAXPS2_SOURCE_DIR) + "/app/resources/Avatar.glb";
+	GltfModel m;
+	std::string err;
+	CHECK(LoadGlb(path, &m, &err));
+	if (!err.empty()) std::printf("  %s\n", err.c_str());
+	CHECK_EQ(m.meshes.size(), size_t(9));
+	CHECK_EQ(m.skins.size(), size_t(1));
+	CHECK_EQ(m.skins[0].joints.size(), size_t(71));
+	CHECK(m.FindNode("Hips") >= 0);
+	CHECK(m.FindNode("RightUpperArm") >= 0);
+	CHECK(!m.roots.empty());
+	size_t verts = 0, tris = 0;
+	for (const auto &me : m.meshes) {
+		for (const auto &p : me.primitives) {
+			verts += p.VertexCount();
+			tris += p.indices.size() / 3;
+			CHECK_EQ(p.joints.size(), p.VertexCount() * 4);
+			for (uint16_t jx : p.joints) CHECK(jx < 71);
+			for (size_t v = 0; v + 3 < p.weights.size(); v += 4) {
+				const double s = p.weights[v] + p.weights[v + 1] + p.weights[v + 2] + p.weights[v + 3];
+				if (std::fabs(s - 1) > 0.02) { CHECK(std::fabs(s - 1) <= 0.02); break; }
+			}
+			CHECK(p.material >= 0 && m.materials[p.material].image >= 0);
+		}
+	}
+	std::printf("  avatar: %zu vertices, %zu triangles, %zu textures\n", verts, tris, m.images.size());
+	CHECK(verts > 5000 && verts < 200000);
+	for (const auto &im : m.images) CHECK(im.data.size() > 8 && im.data[1] == 'P'); // PNG
+	std::vector<uint8_t> junk = {'g', 'l', 'T', 'F', 1, 0, 0, 0};
+	CHECK(!ParseGlb(junk, &m, &err));
+}
+
+TEST(avatar_animations) {
+	// A 90 degree turn about Z, on top of a rest rotation, in the parent's frame.
+	Quat rest = QuatFromAxisAngle(0, 1, 0, 90);
+	Quat r = ApplyParentSpaceTurn(rest, QuatFromAxisAngle(0, 0, 1, 90));
+	CHECK(std::fabs(r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w - 1) < 1e-9);
+	for (const auto &a : AvatarAnimations()) {
+		for (double t : {0.0, 0.3, 1.0, 7.7}) {
+			auto pose = AvatarPoseAt(a, t);
+			CHECK(!pose.empty());
+			for (const auto &kv : pose) {
+				const Quat &q = kv.second.turn;
+				CHECK(std::fabs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1) < 1e-6);
+				CHECK(std::fabs(kv.second.lift) < 0.05);
+			}
+		}
+	}
+	// At t = 0 the wave hasn't started: the arm is at rest.
+	auto p0 = AvatarPoseAt("Wave", 0);
+	CHECK(std::fabs(p0["RightUpperArm"].turn.w - 1) < 1e-9);
+	auto p1 = AvatarPoseAt("Wave", 2.0);
+	CHECK(p1["RightUpperArm"].turn.w < 0.9);
+}

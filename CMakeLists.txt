@@ -24,7 +24,7 @@ add_library(maxps2core STATIC
 	core/src/Library.cpp
 	core/src/Presets.cpp
 	core/src/Storage.cpp
-	core/src/Util.cpp core/src/Mods.cpp core/src/Movies.cpp core/src/Settings.cpp core/src/Gamepad.cpp core/src/Milestones.cpp core/src/DataFolder.cpp
+	core/src/Util.cpp core/src/Mods.cpp core/src/Movies.cpp core/src/Gltf.cpp core/src/AvatarPose.cpp core/src/Settings.cpp core/src/Gamepad.cpp core/src/Milestones.cpp core/src/DataFolder.cpp
 )
 target_include_directories(maxps2core PUBLIC core/include third_party)
 target_compile_definitions(maxps2core PUBLIC GL_SILENCE_DEPRECATION=1)
@@ -41,8 +41,11 @@ endif()
 if(MAXPS2_BUILD_TESTS)
 	enable_testing()
 	add_executable(maxps2tests tests/main.cpp tests/test_core.cpp tests/test_app_logic.cpp tests/test_extras.cpp)
+	target_compile_definitions(maxps2tests PRIVATE MAXPS2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 	target_link_libraries(maxps2tests PRIVATE maxps2core)
 	add_test(NAME core COMMAND maxps2tests)
+	add_executable(maxps2-avatar-preview tools/avatar-preview/main.cpp)
+	target_link_libraries(maxps2-avatar-preview PRIVATE maxps2core)
 endif()
 
 option(MAXPS2_BUILD_HEADLESS "Build the headless test player" ON)
