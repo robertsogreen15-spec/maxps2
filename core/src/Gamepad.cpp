@@ -117,8 +117,18 @@ void GamepadState::SetHat(int v) {
 	hat_[2] = valid && (v >= 5 && v <= 7);
 }
 
+void GamepadState::SetDpad(int direction, bool down) {
+	if (direction >= 0 && direction < 4) {
+		dpad_[direction] = down;
+	}
+}
+
 PadState GamepadState::State() const {
 	PadState s = state_;
+	static const PadButton dirs[4] = {PadButton::Up, PadButton::Down, PadButton::Left, PadButton::Right};
+	for (int i = 0; i < 4; i++) {
+		s.buttons[static_cast<int>(dirs[i])] |= dpad_[i];
+	}
 	if (profile_.dpadIsHat) {
 		s.buttons[static_cast<int>(PadButton::Up)] |= hat_[0];
 		s.buttons[static_cast<int>(PadButton::Down)] |= hat_[1];

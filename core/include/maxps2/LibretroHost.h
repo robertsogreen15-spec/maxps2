@@ -75,8 +75,13 @@ public:
 	void SetOptionValues(const std::map<std::string, std::string> &values); // Before or after LoadGame
 	bool LoadGame(const std::string &gamePath, GlContext *gl, AudioSink *audio, std::string *error);
 	void RunFrame();
+	// Draws the last picture again (window resized while paused).
+	void Redraw();
 	void Reset();
 	void UnloadGame();
+	// Shuts the core down (retro_deinit). The library stays mapped: cores with their own threads and C++
+	// statics aren't always safe to dlclose, and loading it again later just reuses it.
+	void UnloadCore();
 
 	// Save states, in memory and to files.
 	bool SaveState(std::vector<uint8_t> *out);

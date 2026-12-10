@@ -106,18 +106,21 @@ retro_proc_address_t GetProcFromContext(const char *sym) {
 LibretroHost::LibretroHost() : api_(new Api) {}
 
 LibretroHost::~LibretroHost() {
+	UnloadCore();
+	delete api_;
+}
+
+void LibretroHost::UnloadCore() {
 	UnloadGame();
 	if (api_->initialised && api_->deinit) {
 		g_host = this;
 		api_->deinit();
 	}
-	if (lib_) {
-		dlclose(lib_);
-	}
+	api_->initialised = false;
+	lib_ = nullptr; // Not dlclose'd on purpose; see the header.
 	if (g_host == this) {
 		g_host = nullptr;
 	}
-	delete api_;
 }
 
 void LibretroHost::Log(int level, const std::string &msg) {
@@ -284,6 +287,19 @@ void LibretroHost::RunFrame() {
 	stats_.frames++;
 	stats_.lastFrameMs = ms;
 	stats_.avgFrameMs = stats_.frames == 1 ? ms : stats_.avgFrameMs * 0.95 + ms * 0.05;
+}
+
+void LibretroHost::Redraw() {
+	if (!gameLoaded_ || !gl_ || lastW_ == 0 || lastH_ == 0) {
+		return;
+	}
+	gl_->MakeCurrent();
+	const bool saved = bottomLeft_;
+	if (lastWasSoftware_) {
+		bottomLeft_ = false;
+	}
+	Present(lastW_, lastH_);
+	bottomLeft_ = saved;
 }
 
 void LibretroHost::Reset() {

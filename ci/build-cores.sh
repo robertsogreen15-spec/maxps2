@@ -81,3 +81,5 @@ for f in "$OUT"/*.dylib; do
 	echo "linked libraries:"; otool -L "$f" | tail -n +2
 	echo "newer-than-Sierra API warnings: $(grep -c 'only available on macOS' "$OUT"/*-build.log 2>/dev/null | tr '\n' ' ')"
 done
+echo "== Calls to macOS APIs newer than 10.12 (each must be checked before Sierra can run it):"
+grep -h -A3 'only available on macOS' "$OUT"/*-build.log 2>/dev/null | head -60 || true

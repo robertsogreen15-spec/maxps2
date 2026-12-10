@@ -35,6 +35,8 @@ public:
 	void SetAxis(int hidUsage, double value);
 	// Hat: 0..7 clockwise from up, anything else = centred.
 	void SetHat(int value);
+	// D-pad sent as separate directions (0 up, 1 down, 2 left, 3 right).
+	void SetDpad(int direction, bool down);
 
 	PadState State() const;
 	bool GuidePressed() const { return guide_; } // PS / Xbox button: opens the pause menu
@@ -43,6 +45,7 @@ private:
 	GamepadProfile profile_;
 	PadState state_;
 	bool hat_[4] = {}; // up, down, left, right from the hat switch
+	bool dpad_[4] = {}; // the same from separate d-pad elements
 	bool guide_ = false;
 	double l2_ = 0, r2_ = 0;
 };

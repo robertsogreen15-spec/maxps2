@@ -1,34 +1,110 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Builds Maxps2 for Intel Macs running macOS 10.12 Sierra or later, tests it, and makes the .dmg.
+# GitHub's Intel macOS runners never start for this repo, so this builds x86_64 on Apple Silicon and runs
+# everything through Rosetta. The binaries are the same Intel code the iMac runs.
 name: macOS
 
 on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  core:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # GitHub's Intel macOS runners never start for this repo, so build x86_64 on Apple Silicon and run
-        # the tests through Rosetta. The binaries are the same Intel code the iMac runs.
-        os: [macos-15]
-    timeout-minutes: 30
+  build:
+    runs-on: macos-15
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
         run: |
-          sw_vers
-          xcodebuild -version
-          clang --version
-      - name: Configure
-        run: cmake -S . -B build -DMAXPS2_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
-      - name: Build
-        run: cmake --build build -j4
-      - name: Unit tests
+          sw_vers; xcodebuild -version; clang --version | head -1
+          brew install ninja || true
+
+      - name: Restore Sierra C++ runtime
+        id: rt
+        uses: actions/cache@v4
+        with:
+          path: runtime
+          key: libcxx-19.1.7-x86_64-10.12-${{ hashFiles('ci/build-runtime.sh') }}
+      - name: Build Sierra C++ runtime
+        if: steps.rt.outputs.cache-hit != 'true'
+        run: ci/build-runtime.sh "$PWD/runtime"
+
+      - name: Restore emulator cores
+        id: cores
+        uses: actions/cache@v4
+        with:
+          path: cores-out
+          key: cores-v1-${{ hashFiles('ci/build-cores.sh', 'ci/build-runtime.sh', 'ci/sierra-flags.sh') }}
+      - name: Build emulator cores (PPSSPP for PSP, Play! for PS2)
+        if: steps.cores.outputs.cache-hit != 'true'
+        run: MAXPS2_RUNTIME="$PWD/runtime" ci/build-cores.sh all "$PWD/cores-out"
+      - name: Cores load on macOS (x86_64)
         run: |
-          file build/maxps2tests
-          arch -x86_64 ./build/maxps2tests
-      - name: Check deployment target is 10.12
-        run: otool -l build/maxps2tests | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | head -8
+          cc -mmacosx-version-min=10.12 -arch x86_64 -o loadtest ci/loadtest.c
+          for c in cores-out/*.dylib; do arch -x86_64 ./loadtest "$c"; done
+          for c in cores-out/*.dylib; do echo "$c"; otool -l "$c" | grep -A3 -E "LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION" | grep -E "version|minos" | head -1; done
+          grep -h -A3 'only available on macOS' cores-out/*-build.log 2>/dev/null | head -60 || echo "(build logs not in cache)"
+
+      - name: Build Maxps2
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMAXPS2_CORES_DIR="$PWD/cores-out"
+          cmake --build build 2>&1 | tee build.log | grep -E "error|warning: .*(available|deprecated)" | grep -v "is deprecated" | head -80 || true
+          test -x build/app/Maxps2.app/Contents/MacOS/Maxps2
+      - name: Unit tests
+        run: arch -x86_64 ./build/maxps2tests
+      - name: Check the app targets macOS 10.12, x86_64
+        run: |
+          B=build/app/Maxps2.app/Contents/MacOS/Maxps2
+          file "$B"
+          otool -l "$B" | grep -A3 -E "LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION" | head -4
+          otool -L "$B"
+          /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" build/app/Maxps2.app/Contents/Info.plist
+
+      - name: Boot test (headless player)
+        run: |
+          git clone -q --depth 1 https://github.com/hrydgard/pspautotests.git /tmp/pspautotests
+          mkdir -p /tmp/sys /tmp/saves shots
+          cp -R cores-out/PPSSPP /tmp/sys/
+          H="arch -x86_64 ./build/maxps2-headless"
+          $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/cubevfpu.prx --frames 300 --screenshot shots/psp-cube.png --system /tmp/sys --saves /tmp/saves --state-test || true
+          $H --core cores-out/ppsspp_libretro.dylib --game /tmp/pspautotests/demos/HelloWorldPSP.pbp --frames 240 --screenshot shots/psp-hello.png --system /tmp/sys --saves /tmp/saves || true
+          $H --core cores-out/play_libretro.dylib --game tests/ps2-colorbars/colorbars.elf --frames 120 --screenshot shots/ps2-bars.png --system /tmp/sys --saves /tmp/saves --state-test || true
+          for f in shots/*.png; do echo "== $f"; sips -Z 240 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
+
+      - name: App smoke test (opens a game in the real app window)
+        run: |
+          APP=build/app/Maxps2.app/Contents/MacOS/Maxps2
+          MAXPS2_SMOKE_GAME=/tmp/pspautotests/demos/cubevfpu.prx MAXPS2_SMOKE_OUT=$PWD/smoke-psp MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
+          PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
+          cat smoke-psp/result.json || echo "no result"
+          MAXPS2_SMOKE_GAME=$PWD/tests/ps2-colorbars/colorbars.elf MAXPS2_SMOKE_OUT=$PWD/smoke-ps2 MAXPS2_SMOKE_SECONDS=8 arch -x86_64 $APP &
+          PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
+          cat smoke-ps2/result.json || echo "no result"
+          tail -40 ~/Library/Application\ Support/Maxps2/logs/maxps2.log || true
+          for f in smoke-*/*.png; do echo "== $f"; sips -Z 320 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
+
+      - name: Package .dmg (HFS+, readable on Sierra)
+        run: |
+          VER=$(grep -m1 -oE 'VERSION [0-9.]+' CMakeLists.txt | cut -d' ' -f2)
+          mkdir -p dmg && cp -R build/app/Maxps2.app dmg/ && ln -s /Applications dmg/Applications
+          cp LICENSE dmg/LICENSE.txt
+          codesign --force --deep -s - dmg/Maxps2.app
+          hdiutil create -volname "Maxps2 $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "Maxps2-$VER.dmg"
+          shasum -a 256 "Maxps2-$VER.dmg" | tee "Maxps2-$VER.dmg.sha256"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Maxps2-dmg
+          path: Maxps2-*.dmg*
+      - name: Publish the .dmg to the builds branch
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p /tmp/pub && cd /tmp/pub && git init -q && git checkout -q -b builds
+          cp "$GITHUB_WORKSPACE"/Maxps2-*.dmg* .
+          cp "$GITHUB_WORKSPACE"/build.log . || true
+          echo "Built from ${GITHUB_SHA} on $(date -u)" > BUILD-INFO.txt
+          git add -A && git -c user.name=ci -c user.email=ci@localhost commit -q -m "Maxps2 $VER build from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
