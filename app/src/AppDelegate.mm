@@ -155,6 +155,16 @@ static NSMenuItem *Item(NSMenu *menu, NSString *title, SEL action, NSString *key
 				[NSApp terminate:nil];
 				return;
 			}
+			// What is actually on screen in the game window (needs screen-recording permission; may be blank).
+			CGImageRef shot = CGWindowListCreateImage(CGRectNull, kCGWindowListOptionIncludingWindow,
+													  (CGWindowID)p.window.windowNumber, kCGWindowImageBoundsIgnoreFraming);
+			if (shot) {
+				NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:shot];
+				[[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
+					writeToFile:[outDir stringByAppendingPathComponent:@"window.png"]
+					 atomically:YES];
+				CGImageRelease(shot);
+			}
 			[p saveScreenshotTo:[outDir stringByAppendingPathComponent:@"game.png"]
 						   done:^(BOOL ok) {
 							   write([p smokeReport]);
