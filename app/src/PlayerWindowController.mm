@@ -99,13 +99,19 @@ PlayerWindowController *g_current;
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------
-@interface GameView : NSOpenGLView
+// A plain view with an OpenGL context attached by hand. Unlike NSOpenGLView, AppKit never makes this context
+// current on the main thread, so the emulation thread is the only one issuing OpenGL commands.
+@interface GameView : NSView
 @property(nonatomic, assign) Session *session;
 @property(nonatomic, weak) PlayerWindowController *owner;
+@property(nonatomic, strong) NSOpenGLContext *glContext;
 @end
 
 @implementation GameView
 - (BOOL)acceptsFirstResponder {
+	return YES;
+}
+- (BOOL)isOpaque {
 	return YES;
 }
 - (void)updatePixelSize {
@@ -116,16 +122,17 @@ PlayerWindowController *g_current;
 	self.session->gl.pixelW = static_cast<int>(px.size.width);
 	self.session->gl.pixelH = static_cast<int>(px.size.height);
 }
-- (void)update {
-	CGLContextObj cgl = self.openGLContext.CGLContextObj;
+// Attaches the context to this view and tells it about size changes. Main thread only, under the context lock.
+- (void)syncContext {
+	if (!self.glContext || !self.window) {
+		return;
+	}
+	CGLContextObj cgl = self.glContext.CGLContextObj;
 	CGLLockContext(cgl);
-	[super update];
-	CGLUnlockContext(cgl);
-}
-- (void)reshape {
-	CGLContextObj cgl = self.openGLContext.CGLContextObj;
-	CGLLockContext(cgl);
-	[super reshape];
+	if (self.glContext.view != self) {
+		self.glContext.view = self;
+	}
+	[self.glContext update];
 	[self updatePixelSize];
 	CGLUnlockContext(cgl);
 	if (self.session && self.session->paused) {
@@ -133,8 +140,22 @@ PlayerWindowController *g_current;
 		s->Post([s]() { s->host.Redraw(); });
 	}
 }
+- (void)viewDidMoveToWindow {
+	[super viewDidMoveToWindow];
+	[self syncContext];
+}
+- (void)setFrameSize:(NSSize)newSize {
+	[super setFrameSize:newSize];
+	[self syncContext];
+}
+- (void)viewDidChangeBackingProperties {
+	[super viewDidChangeBackingProperties];
+	[self syncContext];
+}
 - (void)drawRect:(NSRect)dirtyRect {
-	// The emulation thread draws; nothing to do here.
+	// The emulation thread draws; AppKit only needs a black background before the first frame.
+	[[NSColor blackColor] setFill];
+	NSRectFill(dirtyRect);
 }
 - (void)setKey:(NSEvent *)e down:(BOOL)down {
 	if (!self.session) {
@@ -281,14 +302,15 @@ PlayerWindowController *g_current;
 			attrs[11] = 0; // Drop "accelerated": a software renderer is better than nothing
 			pf = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
 		}
-		_view = [[GameView alloc] initWithFrame:NSMakeRect(0, 0, content.width, content.height) pixelFormat:pf];
+		_view = [[GameView alloc] initWithFrame:NSMakeRect(0, 0, content.width, content.height)];
 		_view.wantsBestResolutionOpenGLSurface = YES;
 		_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 		_view.session = _s.get();
 		_view.owner = self;
+		_view.glContext = [[NSOpenGLContext alloc] initWithFormat:pf shareContext:nil];
+		_s->gl.context = _view.glContext;
 		w.contentView = _view;
-		[_view updatePixelSize];
-		_s->gl.context = _view.openGLContext;
+		[_view syncContext];
 		[w makeFirstResponder:_view];
 		[self buildOverlay];
 		if (m.settings.performanceOverlay) {
@@ -322,6 +344,7 @@ PlayerWindowController *g_current;
 }
 
 - (void)startEmulation:(NSString *)core {
+	[_view syncContext]; // The window is on screen now, so the context can get its drawable.
 	AppModel *m = [AppModel shared];
 	[m prepareCoreSystemFolder];
 	const maxps2::LibraryEntry *e = m.library.Find(_gameId);

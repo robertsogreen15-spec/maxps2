@@ -60,6 +60,7 @@ std::string JsonEscape(const std::string &s) {
 int main(int argc, char **argv) {
 	std::string core, game, shot, systemDir = "/tmp/maxps2-system", saveDir = "/tmp/maxps2-saves";
 	int frames = 300;
+	int dispW = 1280, dispH = 720;
 	bool stateTest = false, verbose = false;
 	std::map<std::string, std::string> options;
 	std::vector<std::pair<int, PadButton>> presses;
@@ -82,6 +83,13 @@ int main(int argc, char **argv) {
 			systemDir = next();
 		} else if (a == "--saves") {
 			saveDir = next();
+		} else if (a == "--display") {
+			const std::string v = next();
+			const size_t x = v.find('x');
+			if (x != std::string::npos) {
+				dispW = std::stoi(v.substr(0, x));
+				dispH = std::stoi(v.substr(x + 1));
+			}
 		} else if (a == "--state-test") {
 			stateTest = true;
 		} else if (a == "--verbose") {
@@ -105,7 +113,7 @@ int main(int argc, char **argv) {
 		std::fprintf(stderr, "usage: maxps2-headless --core CORE --game GAME [--frames N] [--screenshot PNG]\n");
 		return 2;
 	}
-	auto gl = CreateHeadlessGl(1280, 720);
+	auto gl = CreateHeadlessGl(dispW, dispH);
 	if (!gl) {
 		std::printf("{\"ok\":false,\"stage\":\"opengl\"}\n");
 		return 1;
