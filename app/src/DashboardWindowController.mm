@@ -136,7 +136,7 @@ typedef NS_ENUM(NSInteger, Page) {
 	_root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	self.window.contentView = _root;
 	// The user's background picture or GIF, behind everything, darkened by the "dim" setting.
-	NSString *bg = PicturePathForSlot(@"background");
+	NSString *bg = [AppModel shared].safeMode ? nil : PicturePathForSlot(@"background");
 	_background = nil;
 	if (bg) {
 		_background = [[PictureView alloc] initWithFrame:bounds];
@@ -534,7 +534,7 @@ typedef NS_ENUM(NSInteger, Page) {
 	auto &lib = m.library;
 	CGFloat y = 8;
 	// The avatar stands on the right, Xbox-dashboard style; the rest of Home uses the space to its left.
-	const BOOL avatar = m.settings.showAvatar && fullWidth >= 760;
+	const BOOL avatar = m.settings.showAvatar && !m.safeMode && fullWidth >= 760;
 	const CGFloat avatarW = 280;
 	const CGFloat width = avatar ? fullWidth - avatarW - 10 : fullWidth;
 	const CGFloat avatarH = avatar ? [self placeAvatarIn:doc x:fullWidth - avatarW - 10 width:avatarW] : 0;

@@ -343,6 +343,7 @@ PlayerWindowController *g_current;
 	}
 	PlayerWindowController *c = [[PlayerWindowController alloc] initWithEntry:*e core:core];
 	g_current = c;
+	AppLogGameStarted(NS(e->info.title));
 	[c showWindow:nil];
 	[c startEmulation:core];
 	return c;
@@ -939,6 +940,7 @@ static void CapturePicture(Session *s, std::function<void(bool, const std::vecto
 	}
 	[GamepadManager shared].guideHandler = nil;
 	// The core stays loaded in memory (some cores can't be unloaded safely); the next game reloads it.
+	AppLogGameStopped();
 	g_current = nil;
 }
 

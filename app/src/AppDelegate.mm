@@ -232,6 +232,15 @@ static void SaveWindowShot(NSWindow *w, NSString *path) {
 		return;
 	}
 	AppModel *m = [AppModel shared];
+	m.safeMode = AppLogLastStartupFailed() || ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
+	if (m.safeMode) {
+		AppLog(@"Starting in safe mode (%@)", AppLogLastStartupFailed() ? @"the last start-up didn't finish" : @"Option held");
+		[[GamepadManager shared] start];
+		[m prepareCoreSystemFolder];
+		[self continueStartup];
+		[NSApp activateIgnoringOtherApps:YES];
+		return;
+	}
 	[[GamepadManager shared] start];
 	[m prepareCoreSystemFolder];
 	ApplyAppIcon();
@@ -260,6 +269,24 @@ static void SaveWindowShot(NSWindow *w, NSString *path) {
 	_setup = nil;
 	AppModel *m = [AppModel shared];
 	[self showDashboard:nil];
+	// Start-up counts as finished once the dashboard has been up for a few seconds.
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+		AppLogStartupFinished();
+	});
+	if (m.safeMode) {
+		NSAlert *a = [[NSAlert alloc] init];
+		a.messageText = @"Maxps2 started in safe mode";
+		a.informativeText = @"Maxps2 didn't finish starting last time, so this time it skipped the start-up video, the "
+							@"avatar, the background picture and the automatic game search. If a game you just added "
+							@"causes the problem, right-click it and choose Remove from Library. Next time Maxps2 starts "
+							@"normally (hold Option while opening it to get safe mode again).";
+		[a addButtonWithTitle:@"OK"];
+		[a addButtonWithTitle:@"Make a Problem Report"];
+		if ([a runModal] == NSAlertSecondButtonReturn) {
+			[self makeReport:nil];
+		}
+		return;
+	}
 	if (newFolders.count) {
 		[_dashboard rescanLibrary:nil];
 	} else if (m.settings.rescanOnStart && !m.settings.gameFolders.empty()) {
@@ -278,7 +305,17 @@ static void SaveWindowShot(NSWindow *w, NSString *path) {
 			}
 		}
 	}
-	if (AppLogLastSessionCrashed()) {
+	if (AppLogLastCrashGame()) {
+		NSAlert *a = [[NSAlert alloc] init];
+		a.messageText = [NSString stringWithFormat:@"Maxps2 quit while playing %@", AppLogLastCrashGame()];
+		a.informativeText = @"Sorry about that. A problem report has the details needed to fix it: Maxps2's log and this "
+							@"Mac's model and macOS version, nothing else. It goes to your Desktop as a zip file.";
+		[a addButtonWithTitle:@"Make a Problem Report"];
+		[a addButtonWithTitle:@"Not Now"];
+		if ([a runModal] == NSAlertFirstButtonReturn) {
+			[self makeReport:nil];
+		}
+	} else if (AppLogLastSessionCrashed()) {
 		NSAlert *a = [[NSAlert alloc] init];
 		a.messageText = @"Maxps2 didn't close normally last time";
 		a.informativeText = @"If a game stopped responding or Maxps2 quit unexpectedly, a problem report helps find "

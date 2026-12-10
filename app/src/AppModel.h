@@ -27,6 +27,10 @@ std::string Std(NSString *s);
 - (const maxps2::DataFolder &)data;
 - (const maxps2::HardwareProfile &)hardware;
 
+// Safe mode: the last start-up crashed (or Option was held). No start-up video, avatar, background picture,
+// automatic rescans or USB imports, so whatever broke start-up can't stop Maxps2 opening.
+@property(nonatomic) BOOL safeMode;
+
 - (void)saveLibrary;
 - (void)saveSettings; // Also posts Maxps2SettingsChangedNotification
 - (void)saveSettingsQuietly; // For small bookkeeping (movie positions, avatar animation): no window rebuilds

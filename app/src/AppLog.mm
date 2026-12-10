@@ -13,6 +13,10 @@ static NSString *g_markerPath;
 static BOOL g_lastCrashed;
 static int g_logFd = -1;
 static dispatch_queue_t g_queue;
+static NSString *g_startingPath;
+static NSString *g_playingPath;
+static BOOL g_lastStartupFailed;
+static NSString *g_lastCrashGame;
 
 static void WriteCrash(const char *what) {
 	if (g_logFd < 0) {
@@ -42,14 +46,39 @@ void AppLogStart(NSString *logsDir) {
 	g_markerPath = [logsDir stringByAppendingPathComponent:@".running"];
 	g_lastCrashed = [[NSFileManager defaultManager] fileExistsAtPath:g_markerPath];
 	[@"" writeToFile:g_markerPath atomically:NO encoding:NSUTF8StringEncoding error:nil];
+	g_startingPath = [logsDir stringByAppendingPathComponent:@".starting"];
+	g_playingPath = [logsDir stringByAppendingPathComponent:@".playing"];
+	g_lastStartupFailed = [[NSFileManager defaultManager] fileExistsAtPath:g_startingPath];
+	if (g_lastCrashed) {
+		g_lastCrashGame = [NSString stringWithContentsOfFile:g_playingPath encoding:NSUTF8StringEncoding error:nil];
+		if (!g_lastCrashGame.length) {
+			g_lastCrashGame = g_lastCrashed && [[NSFileManager defaultManager] fileExistsAtPath:g_playingPath] ? @"a game" : nil;
+		}
+	}
+	[[NSFileManager defaultManager] removeItemAtPath:g_playingPath error:nil];
+	[@"" writeToFile:g_startingPath atomically:NO encoding:NSUTF8StringEncoding error:nil];
 	// Keep the previous session's log as maxps2-previous.log.
 	NSString *prev = [logsDir stringByAppendingPathComponent:@"maxps2-previous.log"];
 	[[NSFileManager defaultManager] removeItemAtPath:prev error:nil];
 	[[NSFileManager defaultManager] moveItemAtPath:g_logPath toPath:prev error:nil];
 	g_logFd = open(g_logPath.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644);
 	g_queue = dispatch_queue_create("maxps2.log", DISPATCH_QUEUE_SERIAL);
+	// backtrace() loads libraries the first time it runs; doing that inside a crash handler can hang the
+	// process (it then never quits and can't be opened again), so warm it up now. Run the handler on its own
+	// stack so a stack overflow still gets logged.
+	void *warm[4];
+	backtrace(warm, 4);
+	static char altStack[64 * 1024];
+	stack_t ss = {};
+	ss.ss_sp = altStack;
+	ss.ss_size = sizeof altStack;
+	sigaltstack(&ss, nullptr);
 	for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) {
-		signal(sig, OnSignal);
+		struct sigaction sa = {};
+		sa.sa_handler = OnSignal;
+		sa.sa_flags = SA_ONSTACK | SA_RESETHAND;
+		sigemptyset(&sa.sa_mask);
+		sigaction(sig, &sa, nullptr);
 	}
 	NSSetUncaughtExceptionHandler(OnException);
 	NSDictionary *info = [NSBundle mainBundle].infoDictionary;
@@ -66,10 +95,9 @@ void AppLog(NSString *format, ...) {
 	NSString *line = [NSString stringWithFormat:@"%@ %@\n", [df stringFromDate:[NSDate date]], msg];
 	NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
 	fputs(line.UTF8String, stderr);
-	if (g_logFd >= 0 && g_queue) {
-		dispatch_async(g_queue, ^{
-			write(g_logFd, data.bytes, data.length);
-		});
+	// Written straight away (one append per line), so the last lines before a crash are in the file.
+	if (g_logFd >= 0) {
+		write(g_logFd, data.bytes, data.length);
 	}
 }
 
@@ -87,4 +115,25 @@ void AppLogCleanExit(void) {
 		});
 	}
 	[[NSFileManager defaultManager] removeItemAtPath:g_markerPath error:nil];
+	[[NSFileManager defaultManager] removeItemAtPath:g_startingPath error:nil];
+}
+
+BOOL AppLogLastStartupFailed(void) {
+	return g_lastStartupFailed;
+}
+
+void AppLogStartupFinished(void) {
+	[[NSFileManager defaultManager] removeItemAtPath:g_startingPath error:nil];
+}
+
+NSString *AppLogLastCrashGame(void) {
+	return g_lastCrashGame;
+}
+
+void AppLogGameStarted(NSString *title) {
+	[(title.length ? title : @"a game") writeToFile:g_playingPath atomically:NO encoding:NSUTF8StringEncoding error:nil];
+}
+
+void AppLogGameStopped(void) {
+	[[NSFileManager defaultManager] removeItemAtPath:g_playingPath error:nil];
 }
