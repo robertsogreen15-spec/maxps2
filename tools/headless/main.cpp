@@ -14,6 +14,7 @@
 #include <stb/stb_image_write.h>
 
 #include <chrono>
+#include <thread>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -60,6 +61,7 @@ std::string JsonEscape(const std::string &s) {
 int main(int argc, char **argv) {
 	std::string core, game, shot, systemDir = "/tmp/maxps2-system", saveDir = "/tmp/maxps2-saves";
 	int frames = 300;
+	int startDelayMs = 0;
 	int dispW = 1280, dispH = 720;
 	bool stateTest = false, verbose = false;
 	std::map<std::string, std::string> options;
@@ -90,6 +92,8 @@ int main(int argc, char **argv) {
 				dispW = std::stoi(v.substr(0, x));
 				dispH = std::stoi(v.substr(x + 1));
 			}
+		} else if (a == "--start-delay-ms") {
+			startDelayMs = std::stoi(next()); // Wait before the first frame, like the app (audio start-up etc.)
 		} else if (a == "--state-test") {
 			stateTest = true;
 		} else if (a == "--verbose") {
@@ -142,6 +146,9 @@ int main(int argc, char **argv) {
 			std::fprintf(stderr, "%s\n", l.c_str());
 		}
 		return 1;
+	}
+	if (startDelayMs > 0) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(startDelayMs));
 	}
 	const auto t0 = std::chrono::steady_clock::now();
 	bool stateOk = !stateTest;

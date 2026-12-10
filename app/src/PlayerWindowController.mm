@@ -30,9 +30,13 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
+// Two contexts that share textures. The emulator renders into "context", which is never attached to a window,
+// exactly like the test player (that path is proven on CI). The finished picture goes into a texture that
+// "viewContext", attached to the game view, copies to the screen. AppKit only ever touches viewContext.
 class MacGlContext final : public maxps2::GlContext {
 public:
-	NSOpenGLContext *context = nil;
+	NSOpenGLContext *context = nil;     // Emulation: offscreen, current on the emulation thread
+	NSOpenGLContext *viewContext = nil; // Window: shares textures with "context"
 	std::atomic<int> pixelW{960}, pixelH{720};
 	bool MakeCurrent() override {
 		[context makeCurrentContext];
@@ -44,10 +48,94 @@ public:
 		return gl ? dlsym(gl, name) : nullptr;
 	}
 	void DisplaySize(int *w, int *h) override {
-		*w = pixelW;
-		*h = pixelH;
+		*w = std::max(1, pixelW.load());
+		*h = std::max(1, pixelH.load());
 	}
-	void SwapBuffers() override { CGLFlushDrawable(context.CGLContextObj); }
+	// Called by the host on the emulation thread with "context" current.
+	unsigned DisplayFramebuffer() override {
+		int w = 0, h = 0;
+		DisplaySize(&w, &h);
+		if (!fb_ || w != texW_ || h != texH_) {
+			if (!tex_) {
+				glGenTextures(1, &tex_);
+			}
+			glBindTexture(GL_TEXTURE_2D, tex_);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			glBindTexture(GL_TEXTURE_2D, 0);
+			if (!fb_) {
+				glGenFramebuffers(1, &fb_);
+			}
+			GLint prev = 0;
+			glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prev);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_);
+			glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_, 0);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(prev));
+			texW_ = w;
+			texH_ = h;
+			texGeneration_++;
+		}
+		return fb_;
+	}
+	// The picture is in the shared texture: copy it to the window with the view's context.
+	void SwapBuffers() override {
+		if (!tex_ || !viewContext) {
+			return;
+		}
+		glFlush(); // Finish the texture before another context reads it.
+		CGLContextObj vc = viewContext.CGLContextObj;
+		CGLLockContext(vc);
+		[viewContext makeCurrentContext];
+		if (!viewFb_) {
+			glGenFramebuffers(1, &viewFb_);
+		}
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, viewFb_);
+		if (viewGeneration_ != texGeneration_) {
+			glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_, 0);
+			viewGeneration_ = texGeneration_;
+		}
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+		glDisable(GL_SCISSOR_TEST);
+		glViewport(0, 0, texW_, texH_);
+		glBlitFramebuffer(0, 0, texW_, texH_, 0, 0, texW_, texH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+		CGLFlushDrawable(vc);
+		CGLUnlockContext(vc);
+		[context makeCurrentContext];
+	}
+	void SetVsync(bool on) {
+		GLint v = on ? 1 : 0;
+		CGLContextObj vc = viewContext.CGLContextObj;
+		CGLLockContext(vc);
+		CGLSetParameter(vc, kCGLCPSwapInterval, &v);
+		CGLUnlockContext(vc);
+	}
+	// Emulation thread, "context" current, at the end of a session.
+	void Release() {
+		if (viewFb_ && viewContext) {
+			CGLContextObj vc = viewContext.CGLContextObj;
+			CGLLockContext(vc);
+			[viewContext makeCurrentContext];
+			glDeleteFramebuffers(1, &viewFb_);
+			CGLUnlockContext(vc);
+			[context makeCurrentContext];
+		}
+		if (fb_) {
+			glDeleteFramebuffers(1, &fb_);
+		}
+		if (tex_) {
+			glDeleteTextures(1, &tex_);
+		}
+		fb_ = tex_ = viewFb_ = 0;
+		texW_ = texH_ = 0;
+		[NSOpenGLContext clearCurrentContext];
+	}
+
+private:
+	GLuint fb_ = 0, tex_ = 0, viewFb_ = 0;
+	int texW_ = 0, texH_ = 0;
+	unsigned texGeneration_ = 0, viewGeneration_ = ~0u;
 };
 
 // Everything the emulation thread touches. Lives as long as the window.
@@ -297,7 +385,9 @@ PlayerWindowController *g_current;
 		AppLog(@"Starting %@ (%s, %s) with preset %s", _title, maxps2::SystemName(_system), e.info.serial.c_str(),
 			   preset.c_str());
 
-		NSOpenGLPixelFormatAttribute attrs[] = {NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core,
+		// 4.1 core, the same profile the test player uses. Both contexts come from one pixel format so they can
+		// share textures.
+		NSOpenGLPixelFormatAttribute attrs[] = {NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion4_1Core,
 												NSOpenGLPFADoubleBuffer, NSOpenGLPFAColorSize, 24, NSOpenGLPFAAlphaSize, 8,
 												NSOpenGLPFADepthSize, 24, NSOpenGLPFAStencilSize, 8,
 												NSOpenGLPFAAccelerated, 0};
@@ -306,13 +396,15 @@ PlayerWindowController *g_current;
 			attrs[11] = 0; // Drop "accelerated": a software renderer is better than nothing
 			pf = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
 		}
+		NSOpenGLContext *emuContext = [[NSOpenGLContext alloc] initWithFormat:pf shareContext:nil];
 		_view = [[GameView alloc] initWithFrame:NSMakeRect(0, 0, content.width, content.height)];
 		_view.wantsBestResolutionOpenGLSurface = YES;
 		_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 		_view.session = _s.get();
 		_view.owner = self;
-		_view.glContext = [[NSOpenGLContext alloc] initWithFormat:pf shareContext:nil];
-		_s->gl.context = _view.glContext;
+		_view.glContext = [[NSOpenGLContext alloc] initWithFormat:pf shareContext:emuContext];
+		_s->gl.context = emuContext;
+		_s->gl.viewContext = _view.glContext;
 		w.contentView = _view;
 		[_view syncContext];
 		[w makeFirstResponder:_view];
@@ -399,8 +491,7 @@ PlayerWindowController *g_current;
 		bool vsyncOn = false;
 		auto setVsync = [&](bool on) {
 			if (on != vsyncOn) {
-				GLint v = on ? 1 : 0;
-				CGLSetParameter(cgl, kCGLCPSwapInterval, &v);
+				s->gl.SetVsync(on);
 				vsyncOn = on;
 			}
 		};
@@ -450,6 +541,7 @@ PlayerWindowController *g_current;
 		s->RunCommands();
 		s->host.UnloadGame();
 		s->host.UnloadCore();
+		s->gl.Release();
 		CGLUnlockContext(cgl);
 		s->loaded = false;
 	});
