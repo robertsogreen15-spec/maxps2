@@ -799,6 +799,10 @@ bool LibretroHost::Screenshot(std::vector<uint8_t> *rgba, int *w, int *h) {
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glReadPixels(0, 0, *w, *h, GL_RGBA, GL_UNSIGNED_BYTE, rgba->data());
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+	// Cores leave alpha undefined (often 0); a screenshot is always opaque.
+	for (size_t i = 3; i < rgba->size(); i += 4) {
+		(*rgba)[i] = 255;
+	}
 	const bool flip = lastWasSoftware_ ? false : bottomLeft_;
 	if (flip) {
 		const size_t row = static_cast<size_t>(*w) * 4;

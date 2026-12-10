@@ -20,7 +20,7 @@ public:
 			return false;
 		}
 		static const int fbAttr[] = {GLX_DRAWABLE_TYPE, GLX_PBUFFER_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT, GLX_RED_SIZE, 8,
-									 GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, GLX_ALPHA_SIZE, 8, GLX_DEPTH_SIZE, 24,
+									 GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, GLX_DEPTH_SIZE, 24,
 									 GLX_STENCIL_SIZE, 8, GLX_DOUBLEBUFFER, False, None};
 		int n = 0;
 		GLXFBConfig *cfg = glXChooseFBConfig(dpy_, DefaultScreen(dpy_), fbAttr, &n);
