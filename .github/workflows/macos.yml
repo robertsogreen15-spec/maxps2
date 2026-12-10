@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: macOS
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  core:
+    # Intel runner: the person's iMac is Intel, and tests run natively here.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          clang --version
+      - name: Configure
+        run: cmake -S . -B build -DMAXPS2_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build -j4
+      - name: Unit tests
+        run: ./build/maxps2tests
+      - name: Check deployment target is 10.12
+        run: otool -l build/maxps2tests | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | head -8
