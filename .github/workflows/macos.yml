@@ -122,9 +122,10 @@ jobs:
       - name: App UI check (start-up video, Home with avatar, Entertainment, Mod Center)
         run: |
           APP=build/app/Maxps2.app/Contents/MacOS/Maxps2
-          MAXPS2_SMOKE_UI=$PWD/smoke-ui arch -x86_64 $APP &
+          MAXPS2_SMOKE_UI=$PWD/smoke-ui MAXPS2_SMOKE_SCAN=/tmp/pspautotests/demos arch -x86_64 $APP &
           PID=$!; for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done; kill $PID 2>/dev/null || true
           cat smoke-ui/result.json || echo "no result"
+          cat smoke-ui/scan.json || echo "no scan result"
           tail -30 ~/Library/Application\ Support/Maxps2/logs/maxps2.log || true
           for f in smoke-ui/*.png; do echo "== $f"; sips -Z 480 "$f" --out "$f.small.png" >/dev/null && base64 -i "$f.small.png" | tr -d '\n'; echo; done
 

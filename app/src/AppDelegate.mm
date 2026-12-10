@@ -199,6 +199,20 @@ static void SaveWindowShot(NSWindow *w, NSString *path) {
 	m.settings.introVideo = true;
 	m.settings.showAvatar = true;
 	ApplyAppIcon();
+	// A game-folder scan with progress reports on the main queue, like start-up's automatic rescan (0.1.0
+	// crashed there). MAXPS2_SMOKE_SCAN=<folder>; writes scan.json when it finishes.
+	if (const char *scan = getenv("MAXPS2_SMOKE_SCAN")) {
+		__block int reports = 0;
+		[m scanFolders:@[ @(scan) ]
+			  progress:^(NSString *name) {
+				  reports++;
+			  }
+				  done:^(maxps2::ScanReport r) {
+					  NSString *j = [NSString stringWithFormat:@"{\"scan\":true,\"files_looked\":%d,\"added\":%d,\"progress_reports\":%d}",
+															  r.filesLooked, r.added, reports];
+					  [j writeToFile:[dir stringByAppendingPathComponent:@"scan.json"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+				  }];
+	}
 	__block NSWindow *intro = nil;
 	PlayIntroVideo(^{
 		[self showDashboard:nil];

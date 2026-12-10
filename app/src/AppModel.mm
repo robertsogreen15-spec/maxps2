@@ -231,10 +231,14 @@ void ReadGpu(maxps2::HardwareProfile *hw) {
 		maxps2::ScanReport total;
 		for (const auto &p : paths) {
 			auto r = copy->ScanFolder(p, 6, [&](const std::string &file) {
-				if (progress) {
+				// A block made inside a C++ lambda captures the lambda's references as references, so using
+				// `progress` directly here pointed at memory that was gone by the time the main queue ran it
+				// (Maxps2 0.1.0 crashed on start-up after adding a game). Copy it into a local first.
+				void (^report)(NSString *) = progress;
+				if (report) {
 					NSString *name = NS(maxps2::FileNameOf(file));
 					dispatch_async(dispatch_get_main_queue(), ^{
-						progress(name);
+						report(name);
 					});
 				}
 				return true;
