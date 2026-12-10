@@ -7,6 +7,7 @@
 
 #ifdef __APPLE__
 #define GL_SILENCE_DEPRECATION 1
+#include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #else
 #define GL_GLEXT_PROTOTYPES 1
@@ -21,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <pthread.h>
 #include <fstream>
 
 namespace maxps2 {
@@ -28,6 +30,14 @@ namespace maxps2 {
 namespace {
 
 LibretroHost *g_host = nullptr;
+
+void *CurrentGlContextId() {
+#ifdef __APPLE__
+	return CGLGetCurrentContext();
+#else
+	return nullptr;
+#endif
+}
 
 bool EnvCb(unsigned cmd, void *data) { return g_host ? g_host->Environment(cmd, data) : false; }
 void VideoCb(const void *data, unsigned w, unsigned h, size_t pitch) {
@@ -51,7 +61,21 @@ void InputPollCb() {}
 int16_t InputStateCb(unsigned port, unsigned device, unsigned index, unsigned id) {
 	return g_host ? g_host->InputState(port, device, index, id) : 0;
 }
-uintptr_t GetFramebufferCb() { return g_host ? g_host->CurrentFramebuffer() : 0; }
+uintptr_t GetFramebufferCb() {
+	const uintptr_t fb = g_host ? g_host->CurrentFramebuffer() : 0;
+	static const bool trace = std::getenv("MAXPS2_GL_TRACE") != nullptr;
+	static int traced = 0;
+	if (trace && g_host && traced < 8) {
+		traced++;
+		char buf[200];
+		snprintf(buf, sizeof buf, "GL fb query %d: returning %lu, is framebuffer %d, context %p, thread %p", traced,
+				 static_cast<unsigned long>(fb), fb ? static_cast<int>(glIsFramebuffer(static_cast<GLuint>(fb))) : -1,
+				 CurrentGlContextId(), reinterpret_cast<void *>(pthread_self()));
+		std::string s(buf);
+		g_host->Environment(0xFFFF0000u, &s);
+	}
+	return fb;
+}
 bool RumbleCb(unsigned, enum retro_rumble_effect, uint16_t) { return false; }
 
 void LogCb(enum retro_log_level level, const char *fmt, ...) {
@@ -692,7 +716,10 @@ bool LibretroHost::CreateFramebuffer(unsigned w, unsigned h) {
 		Log(RETRO_LOG_ERROR, "Framebuffer incomplete: " + std::to_string(status));
 		return false;
 	}
-	Log(RETRO_LOG_INFO, "Game framebuffer " + std::to_string(w) + "x" + std::to_string(h));
+	char where[120];
+	snprintf(where, sizeof where, " (id %u, context %p, thread %p)", fbo_, CurrentGlContextId(),
+			 reinterpret_cast<void *>(pthread_self()));
+	Log(RETRO_LOG_INFO, "Game framebuffer " + std::to_string(w) + "x" + std::to_string(h) + where);
 	return true;
 }
 
@@ -750,11 +777,12 @@ void LibretroHost::Video(const void *data, unsigned w, unsigned h, size_t pitch)
 		}
 		char buf[256];
 		snprintf(buf, sizeof buf,
-				 "GL trace frame %llu: %s %ux%u, bound fb %d (draw %d read %d), ours %u, viewport %d,%d %dx%d, err 0x%x, "
-				 "center %u,%u,%u,%u",
+				 "GL trace frame %llu: %s %ux%u, bound fb %d (draw %d read %d), ours %u (is fb %d), viewport %d,%d %dx%d, "
+				 "err 0x%x, center %u,%u,%u,%u, context %p, thread %p",
 				 static_cast<unsigned long long>(stats_.videoFramesDrawn),
-				 data == RETRO_HW_FRAME_BUFFER_VALID ? "hw" : "sw", w, h, fb, dfb, rfb, fbo_, vp[0], vp[1], vp[2], vp[3],
-				 err, px[0], px[1], px[2], px[3]);
+				 data == RETRO_HW_FRAME_BUFFER_VALID ? "hw" : "sw", w, h, fb, dfb, rfb, fbo_,
+				 fbo_ ? static_cast<int>(glIsFramebuffer(fbo_)) : -1, vp[0], vp[1], vp[2], vp[3], err, px[0], px[1], px[2],
+				 px[3], CurrentGlContextId(), reinterpret_cast<void *>(pthread_self()));
 		Log(RETRO_LOG_INFO, buf);
 	}
 	if (data == RETRO_HW_FRAME_BUFFER_VALID) {
