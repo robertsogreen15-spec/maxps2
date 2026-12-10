@@ -19,6 +19,10 @@ if [ ! -d "llvm-project-${LLVM_VERSION}.src" ]; then
 		"llvm-project-${LLVM_VERSION}.src/llvm/cmake" "llvm-project-${LLVM_VERSION}.src/llvm/utils" \
 		"llvm-project-${LLVM_VERSION}.src/cmake" "llvm-project-${LLVM_VERSION}.src/third-party"
 fi
+# Sierra has no utimensat (10.13+); make libc++'s filesystem use utimes, which it already supports.
+sed -i '' 's|^#if defined(UTIME_OMIT)$|#if 0 /* Maxps2: macOS 10.12 has no utimensat */|' \
+	"llvm-project-${LLVM_VERSION}.src/libcxx/src/filesystem/time_utils.h"
+grep -n "Maxps2" "llvm-project-${LLVM_VERSION}.src/libcxx/src/filesystem/time_utils.h"
 cmake -G Ninja -S "llvm-project-${LLVM_VERSION}.src/runtimes" -B build \
 	-DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_INSTALL_PREFIX="$OUT" \
