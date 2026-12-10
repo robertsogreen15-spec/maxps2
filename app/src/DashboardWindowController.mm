@@ -3,6 +3,11 @@
 #import "AppLog.h"
 #import "AppModel.h"
 #import "CoverArt.h"
+#import "Tiles.h"
+#import "Pictures.h"
+#import "AvatarView.h"
+#import "EntertainmentPage.h"
+#import "ModCenterPage.h"
 #import "GameWindowController.h"
 #import "PlayerWindowController.h"
 #import "Sounds.h"
@@ -10,142 +15,32 @@
 
 #include "maxps2/Storage.h"
 #include "maxps2/Milestones.h"
+#include "maxps2/AvatarPose.h"
+#include "maxps2/Gltf.h"
 #include "maxps2/Util.h"
 
 #include <algorithm>
 
-typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavorites, PageRecent, PageCollection, PageMilestones };
+typedef NS_ENUM(NSInteger, Page) {
+	PageHome,
+	PageAll,
+	PagePS2,
+	PagePSP,
+	PageFavorites,
+	PageRecent,
+	PageEntertainment,
+	PageMods,
+	PageCollection,
+	PageMilestones
+};
 
-// ---------------------------------------------------------------------------------------------------------------
-// One clickable tile: a game cover, or a dashboard shortcut.
-@interface TileView : NSView
-@property(nonatomic, strong) NSImage *image;
-@property(nonatomic, copy) NSString *title, *subtitle, *badge;
-@property(nonatomic, strong) NSColor *fill;
-@property(nonatomic, assign) BOOL dimmed, big;
-@property(nonatomic, copy) void (^onClick)(void);
-@property(nonatomic, copy) void (^onDoubleClick)(void);
-@property(nonatomic, strong) NSMenu *contextMenu;
+// A sidebar entry. Keeps its plain name (the drawn title has padding and colour), its picture slot and an
+// optional picture of the user's.
+@interface NavButton : NSButton
+@property(nonatomic, copy) NSString *baseTitle, *slot;
+@property(nonatomic, strong) PictureView *icon;
 @end
-
-@implementation TileView {
-	BOOL _hover;
-	NSTrackingArea *_track;
-}
-- (BOOL)isFlipped {
-	return YES;
-}
-- (void)updateTrackingAreas {
-	[super updateTrackingAreas];
-	if (_track) {
-		[self removeTrackingArea:_track];
-	}
-	_track = [[NSTrackingArea alloc] initWithRect:self.bounds
-										  options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow
-											owner:self
-										 userInfo:nil];
-	[self addTrackingArea:_track];
-}
-- (void)mouseEntered:(NSEvent *)e {
-	_hover = YES;
-	self.needsDisplay = YES;
-}
-- (void)mouseExited:(NSEvent *)e {
-	_hover = NO;
-	self.needsDisplay = YES;
-}
-- (void)mouseUp:(NSEvent *)e {
-	if (e.clickCount == 2 && self.onDoubleClick) {
-		self.onDoubleClick();
-	} else if (e.clickCount == 1 && self.onClick) {
-		self.onClick();
-	}
-}
-- (NSMenu *)menuForEvent:(NSEvent *)event {
-	return self.contextMenu;
-}
-- (void)drawRect:(NSRect)dirty {
-	const auto &th = CurrentTheme();
-	NSRect b = NSInsetRect(self.bounds, 4, 4);
-	const CGFloat labelH = self.title.length ? (self.subtitle.length ? 40 : 22) : 0;
-	NSRect art = NSMakeRect(b.origin.x, b.origin.y, b.size.width, b.size.height - labelH);
-	NSBezierPath *clip = [NSBezierPath bezierPathWithRoundedRect:art xRadius:10 yRadius:10];
-	if (_hover) {
-		NSBezierPath *ring = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(art, -3, -3) xRadius:12 yRadius:12];
-		[ThemeColor(th.accent) setStroke];
-		ring.lineWidth = 3;
-		[ring stroke];
-	}
-	[NSGraphicsContext saveGraphicsState];
-	[clip addClip];
-	if (self.fill) {
-		[self.fill setFill];
-		NSRectFill(art);
-	}
-	if (self.image) {
-		const NSSize is = self.image.size;
-		NSRect dst = art;
-		if (!self.fill) {
-			// Fill the tile with the cover, cropping the edges.
-			const CGFloat scale = MAX(art.size.width / is.width, art.size.height / is.height);
-			dst.size = NSMakeSize(is.width * scale, is.height * scale);
-			dst.origin = NSMakePoint(NSMidX(art) - dst.size.width / 2, NSMidY(art) - dst.size.height / 2);
-		} else {
-			const CGFloat side = MIN(art.size.width, art.size.height) * 0.38;
-			dst = NSMakeRect(NSMidX(art) - side / 2, art.origin.y + art.size.height * 0.2, side, side);
-		}
-		[self.image drawInRect:dst
-					  fromRect:NSZeroRect
-					 operation:NSCompositingOperationSourceOver
-					  fraction:self.dimmed ? 0.35 : 1
-				respectFlipped:YES
-						 hints:nil];
-	}
-	if (self.fill && self.big && self.title.length) {
-		NSDictionary *a = @{
-			NSFontAttributeName : [NSFont systemFontOfSize:20 weight:NSFontWeightSemibold],
-			NSForegroundColorAttributeName : [NSColor whiteColor]
-		};
-		[self.title drawAtPoint:NSMakePoint(art.origin.x + 16, NSMaxY(art) - 58) withAttributes:a];
-		if (self.subtitle.length) {
-			NSDictionary *sa = @{
-				NSFontAttributeName : [NSFont systemFontOfSize:13],
-				NSForegroundColorAttributeName : [NSColor colorWithWhite:1 alpha:0.8]
-			};
-			[self.subtitle drawAtPoint:NSMakePoint(art.origin.x + 16, NSMaxY(art) - 32) withAttributes:sa];
-		}
-	}
-	if (self.badge.length) {
-		NSDictionary *a = @{
-			NSFontAttributeName : [NSFont systemFontOfSize:11 weight:NSFontWeightBold],
-			NSForegroundColorAttributeName : [NSColor whiteColor]
-		};
-		const NSSize s = [self.badge sizeWithAttributes:a];
-		NSRect r = NSMakeRect(NSMaxX(art) - s.width - 16, art.origin.y + 8, s.width + 10, s.height + 4);
-		[[NSColor colorWithWhite:0 alpha:0.65] setFill];
-		[[NSBezierPath bezierPathWithRoundedRect:r xRadius:5 yRadius:5] fill];
-		[self.badge drawAtPoint:NSMakePoint(r.origin.x + 5, r.origin.y + 2) withAttributes:a];
-	}
-	[NSGraphicsContext restoreGraphicsState];
-	if (self.title.length && !(self.fill && self.big)) {
-		NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
-		ps.lineBreakMode = NSLineBreakByTruncatingTail;
-		NSDictionary *a = @{
-			NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
-			NSForegroundColorAttributeName : ThemeColor(th.text),
-			NSParagraphStyleAttributeName : ps
-		};
-		[self.title drawInRect:NSMakeRect(b.origin.x, NSMaxY(art) + 4, b.size.width, 18) withAttributes:a];
-		if (self.subtitle.length) {
-			NSDictionary *sa = @{
-				NSFontAttributeName : [NSFont systemFontOfSize:11],
-				NSForegroundColorAttributeName : ThemeColor(th.subtleText),
-				NSParagraphStyleAttributeName : ps
-			};
-			[self.subtitle drawInRect:NSMakeRect(b.origin.x, NSMaxY(art) + 22, b.size.width, 16) withAttributes:sa];
-		}
-	}
-}
+@implementation NavButton
 @end
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -159,8 +54,13 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	NSTimer *_clockTimer;
 	Page _page;
 	NSString *_collection;
-	NSMutableArray<NSButton *> *_navButtons;
+	NSMutableArray<NavButton *> *_navButtons;
 	id _libObserver, _settingsObserver, _mountObserver;
+	PictureView *_background, *_profilePicture;
+	AvatarView *_avatar3d;
+	NSPopUpButton *_avatarAnim;
+	EntertainmentPage *_entertainment;
+	ModCenterPage *_mods;
 }
 
 - (instancetype)init {
@@ -180,6 +80,15 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 		w.delegate = self;
 		_navButtons = [NSMutableArray array];
 		_page = [AppModel shared].settings.dashboard == "classic" ? PageAll : PageHome;
+		__weak DashboardWindowController *weakPages = self;
+		_entertainment = [[EntertainmentPage alloc] initWithWindow:w
+														   rebuild:^{
+															   [weakPages rebuildIfShowing:PageEntertainment];
+														   }];
+		_mods = [[ModCenterPage alloc] initWithWindow:w
+											  rebuild:^{
+												  [weakPages rebuildIfShowing:PageMods];
+											  }];
 		[self buildChrome];
 		__weak DashboardWindowController *weakSelf = self;
 		NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -226,12 +135,23 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	_root.backgroundColor = ThemeColor(th.background);
 	_root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	self.window.contentView = _root;
+	// The user's background picture or GIF, behind everything, darkened by the "dim" setting.
+	NSString *bg = PicturePathForSlot(@"background");
+	_background = nil;
+	if (bg) {
+		_background = [[PictureView alloc] initWithFrame:bounds];
+		_background.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+		_background.path = bg;
+		_background.alphaValueForPicture = 1.0 - m.settings.backgroundDim;
+		[_root addSubview:_background];
+	}
+	NSColor *panelColor = bg ? [ThemeColor(th.panel) colorWithAlphaComponent:0.82] : ThemeColor(th.panel);
 	self.window.appearance = [NSAppearance appearanceNamed:th.id == "daylight" ? NSAppearanceNameAqua
 																			   : NSAppearanceNameVibrantDark];
 
 	// Top bar
 	FlippedView *top = [[FlippedView alloc] initWithFrame:NSMakeRect(0, 0, bounds.size.width, 72)];
-	top.backgroundColor = ThemeColor(th.panel);
+	top.backgroundColor = panelColor;
 	top.autoresizingMask = NSViewWidthSizable;
 	[_root addSubview:top];
 	_avatar = [[NSImageView alloc] initWithFrame:NSMakeRect(20, 14, 44, 44)];
@@ -241,6 +161,23 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	_avatar.layer.cornerRadius = 22;
 	_avatar.layer.masksToBounds = YES;
 	[top addSubview:_avatar];
+	NSString *own = PicturePathForSlot(@"profile");
+	_profilePicture = nil;
+	if (own) {
+		_avatar.hidden = YES;
+		_profilePicture = [[PictureView alloc] initWithFrame:_avatar.frame];
+		_profilePicture.cornerRadius = 22;
+		_profilePicture.path = own;
+		[top addSubview:_profilePicture];
+	}
+	__weak DashboardWindowController *weakChrome = self;
+	void (^chromeChanged)(void) = ^{
+		[weakChrome buildChrome];
+	};
+	NSMenu *pm = [[NSMenu alloc] init];
+	AddPictureMenuItems(pm, @"profile", self.window, chromeChanged);
+	_avatar.menu = pm;
+	top.menu = pm;
 	NSString *name = NS(m.settings.profileName);
 	_hello = MakeLabel(name.length ? [NSString stringWithFormat:@"Hi, %@", name] : @"Welcome to Maxps2", 18,
 					   NSFontWeightSemibold, nil);
@@ -272,11 +209,14 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 
 	// Sidebar
 	_sidebar = [[FlippedView alloc] initWithFrame:NSMakeRect(0, 72, 200, bounds.size.height - 72)];
-	_sidebar.backgroundColor = ThemeColor(th.panel);
+	_sidebar.backgroundColor = panelColor;
 	_sidebar.autoresizingMask = NSViewHeightSizable;
 	[_root addSubview:_sidebar];
 	[_navButtons removeAllObjects];
-	NSArray *pages = @[ @"Home", @"All Games", @"PlayStation 2", @"PSP", @"Favourites", @"Recently Played" ];
+	NSArray *pages = @[
+		@"Home", @"All Games", @"PlayStation 2", @"PSP", @"Favourites", @"Recently Played", @"Entertainment",
+		@"Mod Center"
+	];
 	CGFloat y = 16;
 	for (NSUInteger i = 0; i < pages.count; i++) {
 		NSButton *b = [self navButton:pages[i] tag:(NSInteger)i y:y];
@@ -298,10 +238,17 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	}
 	NSButton *mb = [self navButton:@"Milestones" tag:PageMilestones y:y + 12];
 	[_sidebar addSubview:mb];
+	NSMenu *sideMenu = [[NSMenu alloc] init];
+	AddPictureMenuItems(sideMenu, @"background", self.window, chromeChanged);
+	for (NSMenuItem *i in sideMenu.itemArray) {
+		i.title = [i.title stringByReplacingOccurrencesOfString:@"Picture" withString:@"Background"];
+	}
+	_sidebar.menu = sideMenu;
 
 	// Content header (search, sort) and scroll area
 	_content = [[FlippedView alloc] initWithFrame:NSMakeRect(200, 72, bounds.size.width - 200, bounds.size.height - 72)];
 	_content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	_content.menu = sideMenu; // Right-click on empty space: change the background
 	[_root addSubview:_content];
 	_search = [[NSSearchField alloc] initWithFrame:NSMakeRect(24, 16, 280, 28)];
 	_search.placeholderString = @"Search titles and serials";
@@ -327,20 +274,49 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 }
 
 - (NSButton *)navButton:(NSString *)title tag:(NSInteger)tag y:(CGFloat)y {
-	NSButton *b = [NSButton buttonWithTitle:title target:self action:@selector(navigate:)];
+	NavButton *b = [[NavButton alloc] initWithFrame:NSMakeRect(12, y, 176, 32)];
+	b.title = title;
+	b.target = self;
+	b.action = @selector(navigate:);
+	b.baseTitle = title;
+	b.slot = [@"nav:" stringByAppendingString:title];
 	b.bordered = NO;
 	b.alignment = NSTextAlignmentLeft;
 	b.tag = tag;
-	b.frame = NSMakeRect(12, y, 176, 32);
 	b.wantsLayer = YES;
 	b.layer.cornerRadius = 8;
+	NSString *pic = PicturePathForSlot(b.slot);
+	if (pic) {
+		b.icon = [[PictureView alloc] initWithFrame:NSMakeRect(8, 5, 22, 22)];
+		b.icon.cornerRadius = 5;
+		b.icon.path = pic;
+		[b addSubview:b.icon];
+	}
+	__weak DashboardWindowController *weakSelf = self;
+	NSMenu *menu = [[NSMenu alloc] init];
+	AddPictureMenuItems(menu, b.slot, self.window, ^{
+		[weakSelf buildChrome];
+	});
+	b.menu = menu;
 	[_navButtons addObject:b];
 	return b;
 }
 
+- (void)showPageNamed:(NSString *)name {
+	NSDictionary *pages = @{@"home" : @(PageHome), @"entertainment" : @(PageEntertainment), @"mods" : @(PageMods), @"games" : @(PageAll)};
+	_page = (Page)[pages[name] integerValue];
+	[self rebuild];
+}
+
+- (void)rebuildIfShowing:(Page)page {
+	if (_page == page) {
+		[self rebuild];
+	}
+}
+
 - (void)navigate:(NSButton *)sender {
 	_page = (Page)sender.tag;
-	_collection = sender.identifier;
+	_collection = sender.tag == PageCollection ? sender.identifier : nil;
 	PlayUiSound(@"select");
 	[self rebuild];
 }
@@ -352,7 +328,7 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 }
 
 - (void)controlTextDidChange:(NSNotification *)obj {
-	if (_page == PageHome || _page == PageMilestones) {
+	if (_page == PageHome || _page == PageMilestones || _page == PageMods) {
 		_page = PageAll;
 	}
 	[self rebuild];
@@ -363,18 +339,20 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 		return;
 	}
 	const auto &th = CurrentTheme();
-	for (NSButton *b in _navButtons) {
+	for (NavButton *b in _navButtons) {
 		const BOOL on = b.tag == _page && (_page != PageCollection || [b.identifier isEqualToString:_collection]);
 		b.layer.backgroundColor = on ? ThemeColor(th.tile).CGColor : [NSColor clearColor].CGColor;
+		// Always built from the plain name: 0.1.0 padded the already-padded title, so items crept right.
 		b.attributedTitle = [[NSAttributedString alloc]
-			initWithString:[@"   " stringByAppendingString:b.title]
+			initWithString:[(b.icon ? @"          " : @"   ") stringByAppendingString:b.baseTitle]
 				attributes:@{
 					NSForegroundColorAttributeName : on ? ThemeColor(th.accent) : ThemeColor(th.text),
 					NSFontAttributeName : [NSFont systemFontOfSize:14 weight:on ? NSFontWeightSemibold : NSFontWeightRegular]
 				}];
 	}
-	const BOOL grid = _page != PageHome && _page != PageMilestones;
-	_search.hidden = !grid && _search.stringValue.length == 0;
+	const BOOL grid = _page != PageHome && _page != PageMilestones && _page != PageEntertainment && _page != PageMods;
+	_search.hidden = !grid && _page != PageEntertainment && _search.stringValue.length == 0;
+	_search.placeholderString = _page == PageEntertainment ? @"Search your movies" : @"Search titles and serials";
 	_sort.hidden = !grid;
 	const CGFloat width = _scroll.contentSize.width;
 	FlippedView *doc = [[FlippedView alloc] initWithFrame:NSMakeRect(0, 0, width, 100)];
@@ -383,6 +361,10 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 		height = [self buildHome:doc width:width];
 	} else if (_page == PageMilestones) {
 		height = [self buildMilestones:doc width:width];
+	} else if (_page == PageEntertainment) {
+		height = [_entertainment buildIn:doc width:width status:_status search:_search.stringValue];
+	} else if (_page == PageMods) {
+		height = [_mods buildIn:doc width:width status:_status];
 	} else {
 		height = [self buildGrid:doc width:width];
 	}
@@ -390,6 +372,7 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	doc.autoresizingMask = NSViewWidthSizable;
 	_scroll.documentView = doc;
 	UpdateHomeMusic(self.window.isVisible && [PlayerWindowController current] == nil);
+	[_avatar3d pause:_page != PageHome || !self.window.isVisible];
 }
 
 - (void)windowDidResize:(NSNotification *)notification {
@@ -402,6 +385,16 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	NSMenuItem *info = [menu addItemWithTitle:@"Game Info…" action:@selector(menuInfo:) keyEquivalent:@""];
 	NSMenuItem *fav = [menu addItemWithTitle:@"Favourite" action:@selector(menuFavorite:) keyEquivalent:@""];
 	NSMenuItem *show = [menu addItemWithTitle:@"Show in Finder" action:@selector(menuShow:) keyEquivalent:@""];
+	[menu addItem:[NSMenuItem separatorItem]];
+	NSMenuItem *cover = [menu addItemWithTitle:@"Change Cover Picture or GIF…" action:@selector(menuCover:) keyEquivalent:@""];
+	cover.target = self;
+	cover.representedObject = gid;
+	const maxps2::LibraryEntry *ce = [AppModel shared].library.Find(Std(gid));
+	if (ce && ce->cover == maxps2::CoverSource::UserPicture) {
+		NSMenuItem *reset = [menu addItemWithTitle:@"Use Generated Cover" action:@selector(menuCoverReset:) keyEquivalent:@""];
+		reset.target = self;
+		reset.representedObject = gid;
+	}
 	[menu addItem:[NSMenuItem separatorItem]];
 	NSMenuItem *rm = [menu addItemWithTitle:@"Remove from Library" action:@selector(menuRemove:) keyEquivalent:@""];
 	for (NSMenuItem *i in @[ play, info, fav, show, rm ]) {
@@ -430,6 +423,9 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 		[weakSelf playGameWithId:gid];
 	};
 	t.contextMenu = [self menuForGame:gid];
+	if (e.cover == maxps2::CoverSource::UserPicture && IsAnimatedPicture(NS(e.coverPath))) {
+		t.picturePath = NS(e.coverPath); // GIF covers move
+	}
 	return t;
 }
 
@@ -440,11 +436,112 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	return y + 34;
 }
 
-- (CGFloat)buildHome:(NSView *)doc width:(CGFloat)width {
+// The user's 3D avatar, made once and moved onto each rebuilt page.
+- (CGFloat)placeAvatarIn:(NSView *)doc x:(CGFloat)x width:(CGFloat)w {
+	AppModel *m = [AppModel shared];
+	if (!m.settings.showAvatar) {
+		return 0;
+	}
+	if (!_avatar3d) {
+		_avatar3d = [[AvatarView alloc] initWithFrame:NSMakeRect(0, 0, w, 420)];
+		NSString *err = nil;
+		if (![_avatar3d loadAvatar:&err]) {
+			AppLog(@"Avatar not shown: %@", err);
+		}
+		_avatarAnim = MakePopup(@[], self, @selector(avatarAnimationChanged:));
+		for (const auto &a : maxps2::AvatarAnimations()) {
+			[_avatarAnim addItemWithTitle:NS(a)];
+		}
+		[_avatarAnim selectItemWithTitle:NS(m.settings.avatarAnimation)];
+	}
+	[_avatar3d removeFromSuperview];
+	[_avatarAnim removeFromSuperview];
+	_avatar3d.frame = NSMakeRect(x, 0, w, 420);
+	NSMenu *menu = [[NSMenu alloc] init];
+	NSMenuItem *pick = [menu addItemWithTitle:@"Choose Avatar File (.glb)…" action:@selector(chooseAvatar:) keyEquivalent:@""];
+	pick.target = self;
+	if (!m.settings.avatarFile.empty()) {
+		NSMenuItem *def = [menu addItemWithTitle:@"Use the Built-in Avatar" action:@selector(defaultAvatar:) keyEquivalent:@""];
+		def.target = self;
+	}
+	NSMenuItem *hide = [menu addItemWithTitle:@"Hide Avatar" action:@selector(hideAvatar:) keyEquivalent:@""];
+	hide.target = self;
+	_avatar3d.menu = menu;
+	[doc addSubview:_avatar3d];
+	_avatarAnim.frame = NSMakeRect(x + (w - 160) / 2, 424, 160, 26);
+	[doc addSubview:_avatarAnim];
+	return 460;
+}
+- (void)avatarAnimationChanged:(NSPopUpButton *)p {
+	AppModel *m = [AppModel shared];
+	m.settings.avatarAnimation = Std(p.titleOfSelectedItem);
+	_avatar3d.animation = p.titleOfSelectedItem;
+	[m saveSettingsQuietly];
+}
+- (void)chooseAvatar:(id)sender {
+	NSOpenPanel *p = [NSOpenPanel openPanel];
+	p.allowedFileTypes = @[ @"glb" ];
+	p.message = @"Choose an avatar saved as a .glb file (for example from 360sona).";
+	[p beginSheetModalForWindow:self.window
+			  completionHandler:^(NSModalResponse r) {
+				  if (r != NSModalResponseOK) return;
+				  [self useAvatarFile:p.URL.path];
+			  }];
+}
+- (void)useAvatarFile:(NSString *)src {
+	AppModel *m = [AppModel shared];
+	NSString *dst = [NS(m.data.PicturesDir()) stringByAppendingPathComponent:@"avatar.glb"];
+	NSString *tmp = [dst stringByAppendingString:@".new"];
+	[[NSFileManager defaultManager] removeItemAtPath:tmp error:nil];
+	[[NSFileManager defaultManager] copyItemAtPath:src toPath:tmp error:nil];
+	maxps2::GltfModel test;
+	std::string err;
+	if (!maxps2::LoadGlb(Std(tmp), &test, &err)) {
+		[[NSFileManager defaultManager] removeItemAtPath:tmp error:nil];
+		ShowError(self.window, @"Maxps2 can't use that avatar", NS(err));
+		return;
+	}
+	[[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
+	[[NSFileManager defaultManager] moveItemAtPath:tmp toPath:dst error:nil];
+	m.settings.avatarFile = Std(dst);
+	m.settings.showAvatar = true;
+	[m saveSettings];
+	[self reloadAvatar];
+}
+- (void)defaultAvatar:(id)sender {
+	AppModel *m = [AppModel shared];
+	m.settings.avatarFile.clear();
+	[m saveSettings];
+	[self reloadAvatar];
+}
+- (void)hideAvatar:(id)sender {
+	AppModel *m = [AppModel shared];
+	m.settings.showAvatar = false;
+	[m saveSettings];
+	[self reloadAvatar];
+}
+- (void)reloadAvatar {
+	[_avatar3d removeFromSuperview];
+	[_avatarAnim removeFromSuperview];
+	_avatar3d = nil;
+	_avatarAnim = nil;
+	[self rebuild];
+}
+
+- (CGFloat)buildHome:(NSView *)doc width:(CGFloat)fullWidth {
 	const auto &th = CurrentTheme();
 	AppModel *m = [AppModel shared];
 	auto &lib = m.library;
 	CGFloat y = 8;
+	// The avatar stands on the right, Xbox-dashboard style; the rest of Home uses the space to its left.
+	const BOOL avatar = m.settings.showAvatar && fullWidth >= 760;
+	const CGFloat avatarW = 280;
+	const CGFloat width = avatar ? fullWidth - avatarW - 10 : fullWidth;
+	const CGFloat avatarH = avatar ? [self placeAvatarIn:doc x:fullWidth - avatarW - 10 width:avatarW] : 0;
+	if (!avatar) {
+		[_avatar3d removeFromSuperview];
+		[_avatarAnim removeFromSuperview];
+	}
 	auto recent = lib.RecentlyPlayed(7);
 	_status.stringValue = @"";
 	if (lib.Entries().empty()) {
@@ -520,6 +617,8 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 		{@"PlayStation 2", [NSString stringWithFormat:@"%zu games", ps2], NSImageNameComputer, 0x1F3B8C, nil, PagePS2},
 		{@"PSP", [NSString stringWithFormat:@"%zu games", psp], NSImageNameComputer, 0x37474F, nil, PagePSP},
 		{@"Add games", @"A folder or a USB drive", NSImageNameAddTemplate, 0x2E7D32, @selector(addGamesFolder:), PageHome},
+		{@"Entertainment", @"Your movies", NSImageNameSlideshowTemplate, 0xC62828, nil, PageEntertainment},
+		{@"Mod Center", @"PSP cheats and texture packs", NSImageNameActionTemplate, 0xEF6C00, nil, PageMods},
 		{@"Milestones", [NSString stringWithFormat:@"%d of %zu earned", earned, ms.size()], NSImageNameBonjour, 0x8E24AA,
 		 nil, PageMilestones},
 		{@"Settings", @"Look, sound, controls, saves", NSImageNameAdvanced, 0x455A64, @selector(openSettings:), PageHome},
@@ -554,11 +653,18 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 				[me rebuild];
 			}
 		};
+		NSString *slot = [@"home:" stringByAppendingString:s.title];
+		NSMenu *menu = [[NSMenu alloc] init];
+		AddPictureMenuItems(menu, slot, self.window, ^{
+			[weakSelf rebuild];
+		});
+		t.contextMenu = menu;
+		t.picturePath = PicturePathForSlot(slot);
 		[doc addSubview:t];
 		x += tw + 14;
 	}
 	y += tht + 24;
-	return y;
+	return MAX(y, avatarH + 10);
 }
 
 - (CGFloat)buildMilestones:(NSView *)doc width:(CGFloat)width {
@@ -649,6 +755,27 @@ typedef NS_ENUM(NSInteger, Page) { PageHome, PageAll, PagePS2, PagePSP, PageFavo
 	AppModel *m = [AppModel shared];
 	if (maxps2::LibraryEntry *e = m.library.Find(Std(i.representedObject))) {
 		e->favorite = !e->favorite;
+		[m saveLibrary];
+	}
+}
+- (void)menuCover:(NSMenuItem *)i {
+	NSString *gid = i.representedObject;
+	ChoosePicture(self.window, @"Choose a cover for this game: a picture or a GIF (GIFs move).", ^(NSString *path) {
+		if (!path) return;
+		AppModel *m = [AppModel shared];
+		maxps2::LibraryEntry *e = m.library.Find(Std(gid));
+		NSString *err = nil;
+		if (e && !SetUserCover(*e, path, &err)) {
+			ShowError(self.window, @"Can't use that picture", err);
+			return;
+		}
+		[m saveLibrary];
+	});
+}
+- (void)menuCoverReset:(NSMenuItem *)i {
+	AppModel *m = [AppModel shared];
+	if (maxps2::LibraryEntry *e = m.library.Find(Std(i.representedObject))) {
+		ResetCover(*e);
 		[m saveLibrary];
 	}
 }

@@ -100,7 +100,7 @@ static NSArray<NSString *> *CompatibilityChoices() {
 	_cover.layer.cornerRadius = 10;
 	_cover.layer.masksToBounds = YES;
 	[v addSubview:_cover];
-	NSButton *pick = MakeButton(@"Change Cover…", self, @selector(changeCover:));
+	NSButton *pick = MakeButton(@"Change Cover (Picture or GIF)…", self, @selector(changeCover:));
 	pick.frame = NSMakeRect(20, 440, 238, 30);
 	[v addSubview:pick];
 	NSButton *reset = MakeButton(@"Use Generated Cover", self, @selector(resetCover:));
@@ -190,7 +190,11 @@ static NSArray<NSString *> *CompatibilityChoices() {
 		return;
 	}
 	AppModel *m = [AppModel shared];
-	_cover.image = CoverFor(*e);
+	// GIF covers are loaded straight from the file so they animate.
+	const BOOL gifCover = e->cover == maxps2::CoverSource::UserPicture &&
+						  [NS(e->coverPath).pathExtension.lowercaseString isEqualToString:@"gif"];
+	_cover.animates = YES;
+	_cover.image = gifCover ? [[NSImage alloc] initWithContentsOfFile:NS(e->coverPath)] : CoverFor(*e);
 	_titleField.stringValue = NS(e->customTitle);
 	NSInteger idx = 0;
 	const auto &presets = maxps2::AllPresets();

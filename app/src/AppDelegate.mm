@@ -8,9 +8,13 @@
 #import "SettingsWindowController.h"
 #import "SetupWindowController.h"
 #import "Sounds.h"
+#import "IntroWindow.h"
+#import "Pictures.h"
 #import "UiKit.h"
 
 #include "maxps2/Util.h"
+
+static void SaveWindowShot(NSWindow *w, NSString *path);
 
 @implementation AppDelegate {
 	DashboardWindowController *_dashboard;
@@ -136,12 +140,7 @@ static NSMenuItem *Item(NSMenu *menu, NSString *title, SEL action, NSString *key
 				w = x;
 			}
 		}
-		NSView *v = w.contentView;
-		NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
-		[v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
-		[[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
-			writeToFile:[outDir stringByAppendingPathComponent:@"dashboard.png"]
-			 atomically:YES];
+		SaveWindowShot(w, [outDir stringByAppendingPathComponent:@"dashboard.png"]);
 		NSString *err = nil;
 		if (![PlayerWindowController playGame:gid error:&err]) {
 			write([NSString stringWithFormat:@"{\"loaded\":false,\"stage\":\"start\",\"error\":\"%@\"}", err]);
@@ -175,15 +174,77 @@ static NSMenuItem *Item(NSMenu *menu, NSString *title, SEL action, NSString *key
 	return YES;
 }
 
+// Snapshot of what's on screen in a window (works for SceneKit and OpenGL views too).
+static void SaveWindowShot(NSWindow *w, NSString *path) {
+	CGImageRef shot = CGWindowListCreateImage(CGRectNull, kCGWindowListOptionIncludingWindow, (CGWindowID)w.windowNumber,
+											  kCGWindowImageBoundsIgnoreFraming);
+	if (shot) {
+		NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:shot];
+		[[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
+		CGImageRelease(shot);
+	}
+}
+
+// Automated UI check (CI): MAXPS2_SMOKE_UI=<dir> plays the start-up video, then shows Home (with the avatar),
+// Entertainment and Mod Center, saving a picture of each, and quits.
+- (BOOL)runUiCheck {
+	const char *out = getenv("MAXPS2_SMOKE_UI");
+	if (!out) {
+		return NO;
+	}
+	NSString *dir = @(out);
+	[[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+	AppModel *m = [AppModel shared];
+	m.settings.setupDone = true;
+	m.settings.introVideo = true;
+	m.settings.showAvatar = true;
+	ApplyAppIcon();
+	__block NSWindow *intro = nil;
+	PlayIntroVideo(^{
+		[self showDashboard:nil];
+		NSArray *steps = @[ @"home", @"entertainment", @"mods" ];
+		for (NSUInteger i = 0; i < steps.count; i++) {
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1.0 + 3.0 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+				[self->_dashboard showPageNamed:steps[i]];
+			});
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((3.5 + 3.0 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+				SaveWindowShot(self->_dashboard.window, [dir stringByAppendingPathComponent:[steps[i] stringByAppendingString:@".png"]]);
+				if (i + 1 == steps.count) {
+					[@"{\"ui\":true}" writeToFile:[dir stringByAppendingPathComponent:@"result.json"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+					[NSApp terminate:nil];
+				}
+			});
+		}
+	});
+	// Mid-video picture.
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+		for (NSWindow *w in NSApp.windows) {
+			if (w.level == NSStatusWindowLevel && w.isVisible) intro = w;
+		}
+		if (intro) SaveWindowShot(intro, [dir stringByAppendingPathComponent:@"intro.png"]);
+	});
+	return YES;
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
 	[self buildMenus];
-	if ([self runSmokeTest]) {
+	if ([self runSmokeTest] || [self runUiCheck]) {
 		return;
 	}
 	AppModel *m = [AppModel shared];
 	[[GamepadManager shared] start];
 	[m prepareCoreSystemFolder];
-	PlayStartupChime();
+	ApplyAppIcon();
+	__weak AppDelegate *weakStart = self;
+	PlayIntroVideo(^{
+		PlayStartupChime();
+		[weakStart continueStartup];
+	});
+	[NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)continueStartup {
+	AppModel *m = [AppModel shared];
 	if (!m.settings.setupDone) {
 		__weak AppDelegate *weakSelf = self;
 		_setup = [[SetupWindowController alloc] initWithCompletion:^(NSArray<NSString *> *folders) {
@@ -193,7 +254,6 @@ static NSMenuItem *Item(NSMenu *menu, NSString *title, SEL action, NSString *key
 	} else {
 		[self finishStartup:nil];
 	}
-	[NSApp activateIgnoringOtherApps:YES];
 }
 
 - (void)finishStartup:(NSArray<NSString *> *)newFolders {

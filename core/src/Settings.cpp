@@ -130,10 +130,14 @@ bool LoadSettings(const std::string &path, Settings *s, std::string *error) {
 		s->startupSound = false;
 		s->menuSounds = false;
 	}
-	Get(j, "backgroundPicture", &s->backgroundPicture);
 	Get(j, "backgroundDim", &s->backgroundDim);
 	Get(j, "appIconPicture", &s->appIconPicture);
 	Get(j, "customPictures", &s->customPictures);
+	Get(j, "avatarFile", &s->avatarFile);
+	Get(j, "avatarAnimation", &s->avatarAnimation);
+	Get(j, "showAvatar", &s->showAvatar);
+	Get(j, "introVideo", &s->introVideo);
+	Get(j, "introSound", &s->introSound);
 	Get(j, "movieFolders", &s->movieFolders);
 	Get(j, "moviePositions", &s->moviePositions);
 	Get(j, "homeMusic", &s->homeMusic);
@@ -194,10 +198,14 @@ bool SaveSettings(const std::string &path, const Settings &s, std::string *error
 	j["startupSoundFile"] = s.startupSoundFile;
 	j["menuSounds"] = s.menuSounds;
 	j["soundVolume"] = s.soundVolume;
-	j["backgroundPicture"] = s.backgroundPicture;
 	j["backgroundDim"] = s.backgroundDim;
 	j["appIconPicture"] = s.appIconPicture;
 	j["customPictures"] = s.customPictures;
+	j["avatarFile"] = s.avatarFile;
+	j["avatarAnimation"] = s.avatarAnimation;
+	j["showAvatar"] = s.showAvatar;
+	j["introVideo"] = s.introVideo;
+	j["introSound"] = s.introSound;
 	j["movieFolders"] = s.movieFolders;
 	j["moviePositions"] = s.moviePositions;
 	j["homeMusic"] = s.homeMusic;

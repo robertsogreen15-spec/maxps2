@@ -29,6 +29,7 @@ std::string Std(NSString *s);
 
 - (void)saveLibrary;
 - (void)saveSettings; // Also posts Maxps2SettingsChangedNotification
+- (void)saveSettingsQuietly; // For small bookkeeping (movie positions, avatar animation): no window rebuilds
 
 // Emulator core for a system, inside the app bundle (or next to it while developing). nil if missing.
 - (NSString *)corePathFor:(maxps2::GameSystem)system;

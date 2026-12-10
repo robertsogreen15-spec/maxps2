@@ -4,6 +4,8 @@
 #import "AppModel.h"
 #import "GamepadManager.h"
 #import "Sounds.h"
+#import "Pictures.h"
+#import "IntroWindow.h"
 #import "UiKit.h"
 
 #include "maxps2/Storage.h"
@@ -115,6 +117,8 @@ static int RunTask(NSString *tool, NSArray<NSString *> *args, NSString *cwd) {
 	self.window.contentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 720, 560)];
 	[self.window.contentView addSubview:_tabs];
 	[self buildGeneral];
+	[self buildSound];
+	[self buildPictures];
 	[self buildGames];
 	[self buildPlayer];
 	[self buildControls];
@@ -156,10 +160,39 @@ static int RunTask(NSString *tool, NSArray<NSString *> *args, NSString *cwd) {
 	[dash selectItemAtIndex:self.s.dashboard == "classic" ? 1 : 0];
 	[self place:dash in:p x:208 y:y - 2 w:260 h:28];
 	y += 44;
-	NSButton *chime = MakeCheckbox(@"Play the start-up chime and menu sounds", self.s.startupSound, self,
-								   @selector(chimeChanged:));
-	[self place:chime in:p x:208 y:y w:400 h:22];
+}
+
+// --- Sound and video ---------------------------------------------------------------------------------------------
+- (void)buildSound {
+	NSView *p = [self page:@"Sound & Video"];
+	CGFloat y = 20;
+	[self place:MakeCheckbox(@"Play the start-up video", self.s.introVideo, self, @selector(introChanged:)) in:p x:208 y:y w:400 h:22];
+	y += 26;
+	[self place:MakeCheckbox(@"…with its sound", self.s.introSound, self, @selector(introSoundChanged:)) in:p x:228 y:y w:300 h:22];
+	y += 26;
+	[self place:MakeButton(@"Play It Now", self, @selector(playIntro:)) in:p x:226 y:y w:140 h:30];
+	y += 44;
+	[self place:MakeCheckbox(@"Play a start-up sound", self.s.startupSound, self, @selector(chimeChanged:)) in:p x:208 y:y w:400 h:22];
+	y += 28;
+	[self place:MakeButton(@"Use My Own Sound…", self, @selector(chooseStartupSound:)) in:p x:226 y:y w:180 h:30];
+	[self place:MakeButton(@"Use the Built-in Sound", self, @selector(defaultStartupSound:)) in:p x:410 y:y w:190 h:30];
+	y += 36;
+	NSString *own = NS(self.s.startupSoundFile);
+	NSTextField *sn = [self note:own.length ? [@"Start-up sound: " stringByAppendingString:own.lastPathComponent]
+											: @"Off unless you turn it on. Any sound file works (MP3, M4A, WAV, AIFF)."
+							  in:p
+							   y:y
+							   h:16];
+	sn.identifier = @"startupNote";
+	y += 30;
+	[self place:MakeCheckbox(@"Play menu sounds (clicks when you choose things)", self.s.menuSounds, self,
+							 @selector(menuSoundsChanged:))
+			 in:p x:208 y:y w:420 h:22];
 	y += 34;
+	[self label:@"Start-up and menu volume:" in:p y:y];
+	NSSlider *sv = [NSSlider sliderWithValue:self.s.soundVolume minValue:0 maxValue:1 target:self action:@selector(soundVolumeChanged:)];
+	[self place:sv in:p x:210 y:y + 2 w:240 h:22];
+	y += 44;
 	NSButton *music = MakeCheckbox(@"Play music on the home screen", self.s.homeMusic, self, @selector(musicChanged:));
 	[self place:music in:p x:208 y:y w:300 h:22];
 	y += 28;
@@ -175,6 +208,143 @@ static int RunTask(NSString *tool, NSArray<NSString *> *args, NSString *cwd) {
 							  y:y
 							  h:16];
 	n.identifier = @"musicNote";
+}
+- (void)introChanged:(NSButton *)b {
+	self.s.introVideo = b.state == NSOnState;
+	[self save];
+}
+- (void)introSoundChanged:(NSButton *)b {
+	self.s.introSound = b.state == NSOnState;
+	[self save];
+}
+- (void)playIntro:(id)sender {
+	const bool was = self.s.introVideo;
+	self.s.introVideo = true;
+	PlayIntroVideo(^{
+	});
+	self.s.introVideo = was;
+}
+- (void)menuSoundsChanged:(NSButton *)b {
+	self.s.menuSounds = b.state == NSOnState;
+	[self save];
+	PlayUiSound(@"select");
+}
+- (void)soundVolumeChanged:(NSSlider *)s {
+	self.s.soundVolume = s.doubleValue;
+	[self save];
+}
+- (void)setNote:(NSString *)ident text:(NSString *)text {
+	for (NSTabViewItem *item in _tabs.tabViewItems) {
+		for (NSView *v in item.view.subviews) {
+			if ([v.identifier isEqualToString:ident]) {
+				((NSTextField *)v).stringValue = text;
+			}
+		}
+	}
+}
+- (void)chooseStartupSound:(id)sender {
+	NSOpenPanel *p = [NSOpenPanel openPanel];
+	p.allowedFileTypes = @[ @"mp3", @"m4a", @"aac", @"wav", @"aif", @"aiff", @"caf" ];
+	[p beginSheetModalForWindow:self.window
+			  completionHandler:^(NSModalResponse r) {
+				  if (r != NSModalResponseOK) return;
+				  AppModel *m = [AppModel shared];
+				  NSString *dst = [NS(m.data.PicturesDir())
+					  stringByAppendingPathComponent:[@"startup-sound." stringByAppendingString:p.URL.pathExtension.lowercaseString]];
+				  [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
+				  [[NSFileManager defaultManager] copyItemAtPath:p.URL.path toPath:dst error:nil];
+				  self.s.startupSoundFile = Std(dst);
+				  self.s.startupSound = true;
+				  [self save];
+				  [self setNote:@"startupNote" text:[@"Start-up sound: " stringByAppendingString:p.URL.lastPathComponent]];
+				  PlayStartupChime();
+			  }];
+}
+- (void)defaultStartupSound:(id)sender {
+	self.s.startupSoundFile.clear();
+	[self save];
+	[self setNote:@"startupNote" text:@"Using the built-in start-up sound."];
+	if (self.s.startupSound) PlayStartupChime();
+}
+
+// --- Pictures ------------------------------------------------------------------------------------------------------
+- (void)buildPictures {
+	NSView *p = [self page:@"Pictures"];
+	CGFloat y = 20;
+	[self label:@"Background:" in:p y:y];
+	[self place:MakeButton(@"Choose Picture or GIF…", self, @selector(chooseBackground:)) in:p x:206 y:y - 2 w:200 h:30];
+	[self place:MakeButton(@"No Background", self, @selector(clearBackground:)) in:p x:410 y:y - 2 w:150 h:30];
+	y += 36;
+	[self label:@"Darken it:" in:p y:y];
+	NSSlider *dim = [NSSlider sliderWithValue:self.s.backgroundDim minValue:0 maxValue:0.9 target:self action:@selector(dimChanged:)];
+	[self place:dim in:p x:210 y:y + 2 w:240 h:22];
+	y += 30;
+	[self note:@"JPEG, PNG or GIF. GIFs move. Darkening keeps the tiles easy to read." in:p y:y h:16];
+	y += 34;
+	[self label:@"Top-bar picture:" in:p y:y];
+	[self place:MakeButton(@"Choose Picture or GIF…", self, @selector(chooseProfileGif:)) in:p x:206 y:y - 2 w:200 h:30];
+	y += 48;
+	[self label:@"Dock icon:" in:p y:y];
+	[self place:MakeButton(@"Choose Picture…", self, @selector(chooseAppIcon:)) in:p x:206 y:y - 2 w:200 h:30];
+	[self place:MakeButton(@"Use Maxps2's Icon", self, @selector(defaultAppIcon:)) in:p x:410 y:y - 2 w:170 h:30];
+	y += 34;
+	[self note:@"Changes the icon in the Dock while Maxps2 is open." in:p y:y h:16];
+	y += 34;
+	[self label:@"Avatar:" in:p y:y];
+	[self place:MakeCheckbox(@"Show my avatar on Home", self.s.showAvatar, self, @selector(showAvatarChanged:)) in:p x:208 y:y w:300 h:22];
+	y += 34;
+	[self note:@"Right-click the avatar on Home to choose another .glb file (for example from 360sona). Drag it to turn it."
+			in:p y:y h:32];
+	y += 46;
+	NSTextField *all = [self note:@"Every tile, sidebar item and game cover can have its own picture or GIF too: "
+								  @"right-click it and choose Change Picture or GIF."
+							   in:p y:y h:32];
+	all.textColor = [NSColor labelColor];
+}
+- (void)chooseBackground:(id)sender {
+	ChoosePicture(self.window, @"Choose a background picture or GIF.", ^(NSString *path) {
+		if (!path) return;
+		NSString *err = nil;
+		if (!SetPictureForSlot(@"background", path, &err)) ShowError(self.window, @"Can't use that picture", err);
+	});
+}
+- (void)clearBackground:(id)sender {
+	ResetPictureForSlot(@"background");
+}
+- (void)dimChanged:(NSSlider *)s {
+	self.s.backgroundDim = s.doubleValue;
+	[self save];
+}
+- (void)chooseProfileGif:(id)sender {
+	ChoosePicture(self.window, @"Choose a picture or GIF for the top bar.", ^(NSString *path) {
+		if (!path) return;
+		NSString *err = nil;
+		if (!SetPictureForSlot(@"profile", path, &err)) ShowError(self.window, @"Can't use that picture", err);
+	});
+}
+- (void)chooseAppIcon:(id)sender {
+	ChoosePicture(self.window, @"Choose a picture for Maxps2's Dock icon.", ^(NSString *path) {
+		if (!path) return;
+		NSString *err = nil;
+		NSString *stored = SetPictureForSlot(@"appicon", path, &err);
+		if (!stored) {
+			ShowError(self.window, @"Can't use that picture", err);
+			return;
+		}
+		self.s.appIconPicture = Std(stored);
+		[self save];
+		ApplyAppIcon();
+	});
+}
+- (void)defaultAppIcon:(id)sender {
+	ResetPictureForSlot(@"appicon");
+	self.s.appIconPicture.clear();
+	[self save];
+	ApplyAppIcon();
+}
+- (void)showAvatarChanged:(NSButton *)b {
+	self.s.showAvatar = b.state == NSOnState;
+	[self save];
 }
 
 - (void)nameChanged:(NSTextField *)f {
@@ -202,7 +372,7 @@ static int RunTask(NSString *tool, NSArray<NSString *> *args, NSString *cwd) {
 - (void)chimeChanged:(NSButton *)b {
 	self.s.startupSound = b.state == NSOnState;
 	[self save];
-	PlayUiSound(@"select");
+	if (self.s.startupSound) PlayStartupChime();
 }
 - (void)musicChanged:(NSButton *)b {
 	self.s.homeMusic = b.state == NSOnState;
@@ -226,12 +396,7 @@ static int RunTask(NSString *tool, NSArray<NSString *> *args, NSString *cwd) {
 				  self.s.homeMusic = true;
 				  [self save];
 				  UpdateHomeMusic(YES);
-				  NSView *page = [self->_tabs tabViewItemAtIndex:0].view;
-				  for (NSView *v in page.subviews) {
-					  if ([v.identifier isEqualToString:@"musicNote"]) {
-						  ((NSTextField *)v).stringValue = [@"Music: " stringByAppendingString:p.URL.lastPathComponent];
-					  }
-				  }
+				  [self setNote:@"musicNote" text:[@"Music: " stringByAppendingString:p.URL.lastPathComponent]];
 			  }];
 }
 

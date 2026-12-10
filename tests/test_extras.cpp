@@ -33,7 +33,7 @@ TEST(settings_v1_starts_quiet) {
 	// From version 2 on, the user's choice sticks.
 	s.startupSound = true;
 	s.menuSounds = true;
-	s.backgroundPicture = "/x/bg.gif";
+	s.customPictures["background"] = "/x/bg.gif";
 	s.customPictures["home:psp"] = "/x/psp.gif";
 	s.movieFolders = {"/Movies"};
 	s.moviePositions["/Movies/a.mp4"] = 61.5;
@@ -42,7 +42,7 @@ TEST(settings_v1_starts_quiet) {
 	CHECK(LoadSettings(dir + "/settings.json", &r, nullptr));
 	CHECK(r.startupSound);
 	CHECK(r.menuSounds);
-	CHECK_EQ(r.backgroundPicture, std::string("/x/bg.gif"));
+	CHECK_EQ(r.customPictures["background"], std::string("/x/bg.gif"));
 	CHECK_EQ(r.customPictures["home:psp"], std::string("/x/psp.gif"));
 	CHECK_EQ(r.movieFolders.size(), size_t(1));
 	CHECK(r.moviePositions["/Movies/a.mp4"] > 61);

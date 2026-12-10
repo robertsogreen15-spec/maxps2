@@ -73,7 +73,7 @@ static NSImage *DrawCover(const maxps2::LibraryEntry &e) {
 }
 
 NSImage *CoverFor(const maxps2::LibraryEntry &e) {
-	NSString *key = [NSString stringWithFormat:@"%@|%@|%d", NS(e.id), NS(e.DisplayTitle()), (int)e.cover];
+	NSString *key = [NSString stringWithFormat:@"%@|%@|%d|%@", NS(e.id), NS(e.DisplayTitle()), (int)e.cover, NS(e.coverPath)];
 	NSImage *img = [Cache() objectForKey:key];
 	if (img) {
 		return img;
@@ -102,12 +102,23 @@ BOOL SetUserCover(maxps2::LibraryEntry &e, NSString *picturePath, NSString **err
 		}
 		return NO;
 	}
-	NSData *tiff = img.TIFFRepresentation;
-	NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:tiff];
-	NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-	NSString *dst = [[NS([AppModel shared].data.CoversDir()) stringByAppendingPathComponent:NS(e.id)]
-		stringByAppendingPathExtension:@"png"];
-	if (![png writeToFile:dst atomically:YES]) {
+	const BOOL gif = [picturePath.pathExtension.lowercaseString isEqualToString:@"gif"];
+	// A new file name each time, so a cover already on screen is never half-overwritten.
+	NSString *name = [NSString stringWithFormat:@"%@-%lld", NS(e.id), (long long)([NSDate date].timeIntervalSince1970 * 1000)];
+	NSString *dst = [[NS([AppModel shared].data.CoversDir()) stringByAppendingPathComponent:name]
+		stringByAppendingPathExtension:gif ? @"gif" : @"png"];
+	BOOL written;
+	if (gif) {
+		// GIFs are kept as they are, so they keep moving.
+		written = [[NSFileManager defaultManager] copyItemAtPath:picturePath toPath:dst error:nil];
+	} else {
+		NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:img.TIFFRepresentation];
+		written = [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:dst atomically:YES];
+	}
+	if (written && !e.coverPath.empty()) {
+		[[NSFileManager defaultManager] removeItemAtPath:NS(e.coverPath) error:nil];
+	}
+	if (!written) {
 		if (error) {
 			*error = @"Maxps2 couldn't save the picture in its covers folder.";
 		}

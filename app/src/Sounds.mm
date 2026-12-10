@@ -59,30 +59,37 @@ NSString *g_musicFile;
 } // namespace
 
 void PlayStartupChime(void) {
-	if (![AppModel shared].settings.startupSound) {
+	const auto &st = [AppModel shared].settings;
+	if (!st.startupSound) {
 		return;
 	}
-	if (!g_chime) {
-		// A rising chord: E4, B4, E5, G#5, then a high B5 shimmer.
-		g_chime = [[NSSound alloc] initWithData:Synth({{329.63, 0.00, 2.2, 0.8},
-														{493.88, 0.18, 2.0, 0.7},
-														{659.25, 0.36, 1.8, 0.6},
-														{830.61, 0.54, 1.6, 0.5},
-														{987.77, 0.90, 1.4, 0.35}},
-													   2.6)];
+	NSString *own = NS(st.startupSoundFile);
+	NSSound *snd = nil;
+	if (own.length && [[NSFileManager defaultManager] fileExistsAtPath:own]) {
+		snd = [[NSSound alloc] initWithContentsOfFile:own byReference:YES];
 	}
-	[g_chime play];
+	if (!snd) {
+		if (!g_chime) {
+			// A short, soft two-note rise (0.1.0's five-note chord was too much).
+			g_chime = [[NSSound alloc] initWithData:Synth({{392.00, 0.00, 0.9, 0.45}, {587.33, 0.12, 0.9, 0.35}}, 1.1)];
+		}
+		snd = g_chime;
+	}
+	snd.volume = static_cast<float>(st.soundVolume);
+	[snd play];
 }
 
 void PlayUiSound(NSString *name) {
-	if (![AppModel shared].settings.startupSound) {
+	const auto &st = [AppModel shared].settings;
+	if (!st.menuSounds) {
 		return;
 	}
 	if (!g_select) {
-		g_select = [[NSSound alloc] initWithData:Synth({{880, 0, 0.12, 0.5}, {1318.5, 0.04, 0.12, 0.35}}, 0.2)];
-		g_back = [[NSSound alloc] initWithData:Synth({{659.25, 0, 0.12, 0.45}, {440, 0.04, 0.14, 0.35}}, 0.2)];
+		g_select = [[NSSound alloc] initWithData:Synth({{1046.5, 0, 0.07, 0.25}}, 0.09)];
+		g_back = [[NSSound alloc] initWithData:Synth({{783.99, 0, 0.07, 0.22}}, 0.09)];
 	}
 	NSSound *s = [name isEqualToString:@"back"] ? g_back : g_select;
+	s.volume = static_cast<float>(st.soundVolume * 0.6);
 	[s stop];
 	[s play];
 }

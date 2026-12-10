@@ -148,6 +148,13 @@ void ReadGpu(maxps2::HardwareProfile *hw) {
 	[[NSNotificationCenter defaultCenter] postNotificationName:Maxps2LibraryChangedNotification object:self];
 }
 
+- (void)saveSettingsQuietly {
+	std::string err;
+	if (!maxps2::SaveSettings(_data->SettingsFile(), _settings, &err)) {
+		AppLog(@"Couldn't save settings: %@", NS(err));
+	}
+}
+
 - (void)saveSettings {
 	std::string err;
 	if (!maxps2::SaveSettings(_data->SettingsFile(), _settings, &err)) {

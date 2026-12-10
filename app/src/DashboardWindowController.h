@@ -11,4 +11,6 @@
 - (void)rescanLibraryQuietly;
 - (void)playGameWithId:(NSString *)gameId;
 - (void)importFromVolume:(NSString *)volumePath;
+// For the automated UI check: "home", "entertainment", "mods", "games".
+- (void)showPageNamed:(NSString *)name;
 @end

@@ -42,11 +42,17 @@ struct Settings {
 	bool menuSounds = false;      // Clicks when choosing things
 	double soundVolume = 0.35;    // Chime and menu sounds
 	// Pictures
-	std::string backgroundPicture; // PNG, JPEG or GIF (animated) behind the dashboard
 	double backgroundDim = 0.35;   // 0 = picture as is, 1 = hidden
 	std::string appIconPicture;    // Dock icon while Maxps2 runs; empty = the built-in icon
-	// Any tile or sidebar item can show the user's own picture or GIF: slot key -> file in pictures/
+	// Any tile or sidebar item, the background ("background") and the top-bar picture ("profile") can show the
+	// user's own picture or GIF: slot key -> file in pictures/
 	std::map<std::string, std::string> customPictures;
+	// Avatar (glTF .glb, e.g. from 360sona); empty = the one inside the app
+	std::string avatarFile;
+	std::string avatarAnimation = "Idle";
+	bool showAvatar = true;
+	bool introVideo = true; // Start-up video
+	bool introSound = true; // ...with its sound (at soundVolume)
 	// Entertainment Center
 	std::vector<std::string> movieFolders;
 	std::map<std::string, double> moviePositions; // file or URL -> seconds watched
